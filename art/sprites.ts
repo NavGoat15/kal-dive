@@ -59,6 +59,9 @@ export class Atlas {
 
   /** Same as `bake`, but drawn by the browser itself. Much faster to prepare, so it is used for the big, simple pieces. */
   paint(key: string, box: Box, res: number, draw: (ctx: Ctx) => void): Sprite {
+    const have = this.done.get(key); // without this, every step of `warmDive` paints a new copy and phones run out of memory
+    if (have) return have;
+    if (this.allowed-- <= 0) throw NOT_NOW;
     const [x, y, w, h] = box;
     const sw = Math.min(this.size - 2, Math.ceil(w * res)), sh = Math.min(this.size - 2, Math.ceil(h * res));
     const sprite = this.place(key, box, sw, sh);

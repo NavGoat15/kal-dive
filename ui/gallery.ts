@@ -38,3 +38,9 @@ const mid = (size: number, k: number, draw: Cell): Cell => (c) => { c.translate(
     return el.toDataURL();
   },
 };
+
+// Every picture placed on a page, to find what takes the memory of the phone
+const placed: [key: string, w: number, h: number][] = ((globalThis as Record<string, unknown>).placed = []) as never;
+const proto = Atlas.prototype as unknown as { place: (k: string, b: unknown, w: number, h: number) => unknown };
+const place = proto.place;
+proto.place = function (k, b, w, h) { placed.push([k, w, h]); return place.call(this, k, b, w, h); };

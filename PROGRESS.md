@@ -40,6 +40,8 @@ Safe point before it: git tag `backup-before-full-game`.
 - No full-screen live color fills (`fillRect`) and no CSS transition on the bars during a dive: each caused a freeze of 0.1 to 0.3 s. Anything new must also appear in `warmUp`.
 - Text and bars change only through `shownNow` in `ui/DiveScreen.tsx`. Movement must use `dt` (`glide`, `step`).
 
+- **Picture memory:** iPhones close the page when it holds too much. The first full version held 3.6 GB (rocks painted again at every warm-up step) and crashed on the user's iPhone. Measure total canvas width x height x 4 after Home has warmed up and during dives; 0.3 GB is known to work on their phone.
+
 ## Not checked
 - Never tried on a real phone or by ear: sounds and music were only checked for errors.
 - The balance numbers come from simulated players, not from people.
