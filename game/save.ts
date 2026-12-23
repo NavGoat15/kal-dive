@@ -146,6 +146,12 @@ export function isLocked(s: Save, p: GearPiece): boolean {
 /** A suit may need the trophy of a boss. Gives the zone of that boss while it is still missing. */
 export const needsTrophy = (s: Save, p: GearPiece) => { const z = p.slot === 'suit' ? TROPHY_ZONE[p.level] : undefined; return z !== undefined && !s.trophies.includes(z) ? z : undefined; };
 
+/** The suit that opens the next depth and its gear. Undefined when the player owns the last one. */
+export function nextSuit(s: Save): { piece: GearPiece; price: number; boss?: number; ready: boolean } | undefined {
+  const piece = { slot: 'suit' as const, level: ownedGear(s).suit + 1 };
+  return isLocked(s, piece) ? undefined : { piece, price: itemOf(piece).price, boss: needsTrophy(s, piece), ready: canBuy(s, piece) };
+}
+
 /** One piece of gear is cheaper each day. */
 export const DEAL = 0.75;
 export function dealOf(s: Save, day: string): GearPiece | undefined {

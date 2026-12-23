@@ -127,7 +127,7 @@ export function Box({ slot, first, save, look, setSave, onClose }: { slot: Slot;
       {(slot === 'suit' ? [{ slot, level }] : [{ slot, level }, { slot, level, alt: true }]).map((p: GearPiece) => {
         const mine = owns(save, p), on = samePiece(wornPiece(save.gear, slot), p), it = itemOf(p), wide = slot === 'suit';
         return (
-          <Pressable key={String(!!p.alt)} accessibilityRole="button" accessibilityLabel={locked ? `Locked item, level ${level}` : it.name} disabled={locked} onPress={() => setItem(p)}
+          <Pressable key={String(!!p.alt)} accessibilityRole="button" accessibilityLabel={locked ? `Locked item. ${lockReason(slot, level)}` : it.name} disabled={locked} onPress={() => setItem(p)}
             style={({ pressed }) => [s.cell, { width: wide ? cell * 2 + 12 : cell, borderColor: locked ? C.line : on ? C.ink : RARITY[level].color, backgroundColor: locked ? '#0C151A' : C.card, opacity: pressed ? 0.75 : 1 }]}>
             <View style={[s.picture, locked && { backgroundColor: '#17232A' }]}><GearIcon {...p} locked={locked} size={84} /></View>
             {!locked && (
@@ -150,13 +150,13 @@ export function Box({ slot, first, save, look, setSave, onClose }: { slot: Slot;
         <View><T bold size={21} color="#E9C48C">{does}</T><T color={C.soft}>{why}</T></View>
         {[...open].reverse().map((level, i) => (
           <Animated.View key={level} entering={FadeInDown.delay(Math.min(i, 3) * 70).duration(260)} style={{ gap: 8 }}>
-            <View style={s.zone}><T bold caps size={14}>Level {level}</T><T bold size={13} color={RARITY[level].color}>{RARITY[level].name}</T></View>
+            <View style={s.zone}><T bold caps size={14}>{ZONES[level - 1].name}</T><T bold size={13} color={RARITY[level].color}>{RARITY[level].name}</T></View>
             {row(level, false)}
           </Animated.View>
         ))}
         {next <= ZONES.length && (
           <View style={{ gap: 8 }}>
-            <View style={s.zone}><T bold caps size={14} color="#6E7B80">Level {next}</T><T bold size={13} color="#8D9A9B">{lockReason(slot, next)}</T></View>
+            <View style={s.zone}><T bold caps size={14} color="#6E7B80">Locked</T><T bold size={13} color="#8D9A9B">{lockReason(slot, next)}</T></View>
             {row(next, true)}
           </View>
         )}
@@ -165,7 +165,7 @@ export function Box({ slot, first, save, look, setSave, onClose }: { slot: Slot;
   );
 }
 
-const lockReason = (slot: Slot, level: number) => (level > MAX_GEAR_LEVEL ? 'Locked' : slot === 'suit' ? 'Buy the suit before it first' : `Needs the ${GEAR.suit.names[level - 1]}`);
+const lockReason = (slot: Slot, level: number) => (level > MAX_GEAR_LEVEL ? 'Locked' : slot === 'suit' ? 'Buy the suit before it first' : `Buy the ${GEAR.suit.names[level - 1]} to open this`);
 
 /** What changes when `to` is worn instead of `from`: a bar for what this gear is for, and small lines for the rest. */
 export function Compare({ slot, from, to }: { slot: Slot; from: GearLevels; to: GearLevels }) {

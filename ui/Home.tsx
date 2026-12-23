@@ -5,16 +5,17 @@ import { drawDiver, SOLE } from '../art/diver';
 import { drawDeck, drawLamps, drawRain, drawStorm, drawWaves, warmDive, WAVE } from '../art/ocean';
 import { standPose } from '../art/swim';
 import { Atlas, put, putAt, vivid } from '../art/sprites';
-import type { GearLevels } from '../data/gear';
+import { BOSS } from '../data/foes';
+import { itemOf, SUIT_SAFE_DEPTH, type GearLevels } from '../data/gear';
 import type { Look } from '../data/looks';
-import type { Save } from '../game/save';
-import { Animated2D, Avatar, Button, C, Icon, Sheet, sharpness, T, useDiver } from './kit';
+import { nextSuit, type Save } from '../game/save';
+import { Animated2D, Avatar, Button, C, Icon, Meter, Sheet, sharpness, T, useDiver } from './kit';
 import { diveRes } from './DiveScreen';
 import { Settings } from './Settings';
 
-interface Props { save: Save; look: Look; onEditLook: () => void; setSave: (s: Save) => void; onDive: () => void; onReset: () => void }
+interface Props { save: Save; look: Look; onEditLook: () => void; setSave: (s: Save) => void; onDive: () => void; onMarket: () => void; onReset: () => void }
 
-export function Home({ save, look, onEditLook, setSave, onDive, onReset }: Props) {
+export function Home({ save, look, onEditLook, setSave, onDive, onMarket, onReset }: Props) {
   const inset = useSafeAreaInsets();
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [open, setOpen] = useState<null | 'start' | 'settings'>(null);
@@ -46,6 +47,7 @@ export function Home({ save, look, onEditLook, setSave, onDive, onReset }: Props
       <Pressable accessibilityRole="button" accessibilityLabel="Edit your diver" hitSlop={8} onPress={onEditLook} style={[s.avatar, { top: inset.top + 10 }]}>
         <Avatar look={look} size={50} />
       </Pressable>
+      <NextSuit save={save} top={inset.top + 10} onPress={onMarket} />
       <Pressable accessibilityRole="button" accessibilityLabel="Settings" hitSlop={10} onPress={() => setOpen('settings')} style={[s.settings, { top: inset.top + 12 }]}>
         <Icon name="gear" size={26} />
       </Pressable>
@@ -71,6 +73,24 @@ export function Home({ save, look, onEditLook, setSave, onDive, onReset }: Props
       )}
       {open === 'settings' && <Settings save={save} setSave={setSave} onReset={onReset} onClose={() => setOpen(null)} />}
     </View>
+  );
+}
+
+/** How close the next suit is. The suit is what opens deeper water and better gear. */
+function NextSuit({ save, top, onPress }: { save: Save; top: number; onPress: () => void }) {
+  const next = nextSuit(save);
+  if (!next) return null;
+  const { piece, price, boss, ready } = next;
+  const todo = ready ? 'Ready! Buy it in the Market'
+    : save.coins < price ? `${save.coins.toLocaleString('en-US')} of ${price.toLocaleString('en-US')} coins`
+      : `Beat the ${BOSS[boss!].name.replace('The ', '')}`;
+  const title = `Next suit: go to ${SUIT_SAFE_DEPTH[piece.level]} m`;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${title}. ${itemOf(piece).name}. ${todo}`} onPress={onPress} style={[s.next, { top }]}>
+      <T bold size={14} lines={1}>{title}</T>
+      <Meter part={Math.min(1, save.coins / price) * (boss === undefined ? 1 : 0.8)} color={ready ? C.good : C.gold} />
+      <T bold size={12.5} lines={1} color={ready ? C.good : '#BFC4BA'}>{todo}</T>
+    </Pressable>
   );
 }
 
@@ -121,6 +141,7 @@ const HomeScene = memo(function HomeScene({ w, h, top, gear, look, won }: { w: n
 const s = StyleSheet.create({
   avatar: { position: 'absolute', left: 14, borderRadius: 4, borderWidth: 1, borderColor: '#6E7B80' },
   settings: { position: 'absolute', right: 14, width: 46, height: 46, borderRadius: 4, borderWidth: 1, borderColor: '#4A5D66', backgroundColor: '#0A1218B0', alignItems: 'center', justifyContent: 'center' },
+  next: { position: 'absolute', left: 78, right: 72, minHeight: 52, justifyContent: 'center', gap: 2, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 4, borderWidth: 1, borderColor: '#4A5D66', backgroundColor: '#0A1218B0' },
   bottom: { position: 'absolute', left: 24, right: 24, bottom: 10, alignItems: 'center', gap: 4 },
   dive: { width: '100%', maxWidth: 380, height: 76, borderRadius: 4, borderWidth: 1, borderColor: '#D98A5E', backgroundColor: C.main, alignItems: 'center', justifyContent: 'center' },
   from: { flexDirection: 'row', alignItems: 'center', gap: 4 },

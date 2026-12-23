@@ -5,7 +5,7 @@ import { itemOf, JOB, SLOTS, STATS, statsOf, type GearPiece, type Item, type Sta
 import { ZONE_INCOME } from '../data/tuning.ts';
 import { depthAt, yAtDepth, CHECKPOINTS, wallLeft, wallRight, ZONE_Y, ZONES } from '../data/zones.ts';
 import { bagValue, BUILT_BOTTOM, DIVER_R, ledgeGap, makeDive, rescue, rollGear, ROPE_X, step, type Dive } from '../game/dive.ts';
-import { buy, canBuy, equip, isLocked, nextBuy, ownedGear, owns, seen, toBuy, toEquip, toSell, finishDive, fromStored, NEW_SAVE, sellAll, sellOne, sellSpare, type Save } from '../game/save.ts';
+import { buy, canBuy, equip, isLocked, nextBuy, nextSuit, ownedGear, owns, seen, toBuy, toEquip, toSell, finishDive, fromStored, NEW_SAVE, sellAll, sellOne, sellSpare, type Save } from '../game/save.ts';
 import { seeded } from './seeded.ts';
 
 const dive = (s: Save, seed = 1, start = 0) => makeDive(s.gear, start, s.checkpoints, s.found, seeded(seed));
@@ -226,4 +226,13 @@ test('swimming goes equally far at 120, 60, 30 and 12 frames per second', () => 
     return Math.hypot(d.x - d.startX, d.y - d.startY);
   });
   for (const x of far) assert.ok(Math.abs(x - far[1]) < 4, far.map((v) => v.toFixed(1)).join(' / '));
+});
+
+test('the bar on Home shows the next suit, its boss, and disappears after the last suit', () => {
+  const at = (suit: number, coins: number, trophies: number[] = []) => nextSuit({ ...NEW_SAVE, coins, trophies, gear: { ...NEW_SAVE.gear, suit } });
+  assert.equal(at(1, 0)!.ready, false);
+  assert.equal(at(1, 1e6)!.ready, true);
+  assert.deepEqual([at(3, 1e6)!.boss, at(3, 1e6)!.ready], [2, false]);
+  assert.equal(at(3, 1e6, [2])!.ready, true);
+  assert.equal(at(6, 1e6), undefined);
 });

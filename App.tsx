@@ -149,7 +149,7 @@ function Pages({ onFps }: { onFps: (on: boolean) => void }) {
             {page !== 'Map' && <View style={s.coins}><Coins n={save.coins} size={19} /></View>}
           </View>
         )}
-        {page === 'Home' && <Home save={save} look={look} onEditLook={() => setMode('look')} setSave={setSave} onDive={startDive} onReset={() => setSave(NEW_SAVE)} />}
+        {page === 'Home' && <Home save={save} look={look} onEditLook={() => setMode('look')} setSave={setSave} onDive={startDive} onMarket={() => go('Market')} onReset={() => setSave(NEW_SAVE)} />}
         {page === 'Market' && <Market save={save} look={look} setSave={setSave} />}
         {page === 'Diver' && <DiverPage save={save} look={look} setSave={setSave} />}
         {page === 'Quests' && <Quests save={save} setSave={setSave} />}

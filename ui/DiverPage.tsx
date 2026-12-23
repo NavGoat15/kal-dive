@@ -32,7 +32,7 @@ function SkillList({ save, setSave }: Props) {
   return (
     <ScrollView contentContainerStyle={{ padding: 18, gap: 12 }}>
       <Card style={{ gap: 7 }}>
-        <View style={s.line}><T bold size={22}>Level {level}</T><T bold color={points > 0 ? C.gold : C.soft}>{points === 1 ? '1 point to spend' : `${points} points to spend`}</T></View>
+        <View style={s.line}><T bold size={22}>Diver level {level}</T><T bold color={points > 0 ? C.gold : C.soft}>{points === 1 ? '1 point to spend' : `${points} points to spend`}</T></View>
         <Meter part={have / need} color="#5E9AA6" />
         <T size={13.5} color={C.soft}>{have.toLocaleString('en-US')} of {need.toLocaleString('en-US')} XP. Every level gives 3 health and one skill point.</T>
       </Card>
