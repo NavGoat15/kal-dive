@@ -4,6 +4,7 @@ import type { GearLevels, Slot } from '../data/gear.ts';
 import { SKINS, type Look } from '../data/looks';
 import { drawBackHair, drawFace } from './face';
 import { fill, grad, line, radial, rect, round, shape } from './pen.ts';
+import { Atlas, put, turn, type Box, type Ctx, type Sprite } from './sprites';
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
 
@@ -175,17 +176,6 @@ const computer: Piece = (c, lv) => {
 
 const art = (lv: number) => Math.min(lv, 2); // drawings exist up to level 2 for now
 
-/** Draw a two-part limb with round joints. Angles: 0 = straight down, positive = toward the front. */
-function limb(c: SkCanvas, x: number, y: number, a1: number, l1: number, a2: number, l2: number, w: number, color: string, sleeve?: string) {
-  const kx = x + Math.sin(rad(a1)) * l1, ky = y + Math.cos(rad(a1)) * l1;
-  const ex = kx + Math.sin(rad(a2)) * l2, ey = ky + Math.cos(rad(a2)) * l2;
-  const p = line(color, w);
-  c.drawLine(x, y, kx, ky, p);
-  c.drawLine(kx, ky, ex, ey, p);
-  if (sleeve) c.drawLine(x, y, x + (kx - x) * 0.72, y + (ky - y) * 0.72, line(sleeve, w + 3.5));
-  return { x: ex, y: ey };
-}
-
 export interface Pose {
   t: number;
   swim: number; // 0 = standing, 1 = in the water
@@ -194,103 +184,136 @@ export interface Pose {
   tilt: number; // body rotation in degrees, 0 = upright
 }
 
-/** Draws the diver around (0, 0) = the middle of the body. About 200 units tall when upright. */
-export function drawDiver(c: SkCanvas, gear: GearLevels, look: Look, p: Pose) {
+/** Every moving part of one diver, drawn once. Make a new set only when the look or the gear changes. */
+export function bakeDiver(gear: GearLevels, look: Look, res: number) {
+  const atlas = new Atlas(res > 2 ? 2048 : 1024);
   const skin = SKINS[look.skin];
   const slim = look.body === 'girl' ? 0.88 : 1;
-  const { t, swim, power } = p;
   const suit = SUITS[art(gear.suit) - 1];
+  const sleeve = gear.suit > 1 ? suit.limb : null;
+  const part = (key: string, box: Box, draw: (c: SkCanvas) => void) => atlas.bake(key, box, res, draw);
+  const bone = (key: string, length: number, width: number, color: string, cover: string | null) => part(key, [-13, -13, 26, length + 26], (c) => {
+    c.drawLine(0, 0, 0, length, line(color, width));
+    if (cover) c.drawLine(0, 0, 0, length * 0.72, line(cover, width + 3.5));
+  });
+  const side = (tone: string, far: boolean) => ({
+    thigh: bone(`thigh${far}`, 25, 16 * slim, tone, suit.limb),
+    shin: bone(`shin${far}`, 26, 16 * slim, tone, null),
+    foot: part(`foot${far}`, [-13, -14, 76, 30], (c) => foot(c, art(gear.fins), tone)),
+    upperArm: bone(`upper${far}`, 22, 13 * slim, tone, sleeve),
+    foreArm: bone(`fore${far}`, 22, 13 * slim, tone, null),
+    hand: part(`hand${far}`, far && gear.light > 1 ? [-34, -14, 68, 102] : [-14, -14, 28, 30], (c) => {
+      if (far && gear.light > 1) lightPiece(c, art(gear.light));
+      hand(c, art(gear.gloves), tone);
+    }),
+  });
+  const headBox: Box = [-60, -76, 126, 126];
+  const head = (key: string, t: number) => part(key, headBox, (c) => {
+    drawFace(c, look, t, gear.breathing > 0);
+    if (gear.mask > 0) maskPiece(c, art(gear.mask));
+    if (gear.breathing > 0) mouthpiece(c, art(gear.breathing));
+  });
+  return {
+    atlas, slim, gear,
+    near: side(skin.base, false),
+    far: side(skin.shade, true),
+    head: head('head', 1),
+    blink: head('blink', 0),
+    backHair: ['straight', 'wavy', 'ponytail', 'locs', 'cornrows'].includes(look.hair) ? part('hair', [-60, -40, 104, 116], (c) => drawBackHair(c, look)) : null,
+    body: part('body', [-40, -42, 80, 80], (c) => {
+      c.save();
+      c.scale(slim, 1);
+      torso(c, art(gear.suit), skin.base);
+      if (gear.buoyancy > 0) belt(c, art(gear.buoyancy));
+      c.restore();
+      if (gear.light === 1) { c.save(); c.translate(15, -4); c.rotate(12, 0, 0); lightPiece(c, 1); c.restore(); }
+      if (gear.computer > 1) {
+        c.drawPath(shape('M-16 -24 Q-14 -6 -6 -2'), line('#1D3E4C', 3.4));
+        c.save(); c.translate(-5, 6); computer(c, 2); c.restore();
+      }
+    }),
+    bottle: gear.breathing > 1 ? part('bottle', [-12, -38, 24, 66], (c) => bottle(c, 2)) : null,
+    bag: gear.bag > 0 ? part('bag', [-26, -18, 52, 56], (c) => bagPiece(c, art(gear.bag))) : null,
+    weapon: gear.weapon > 0 ? part('weapon', [-13, -126, 26, 194], (c) => weapon(c, art(gear.weapon))) : null,
+    gauge: gear.computer === 1 ? part('gauge', [-11, -10, 22, 20], (c) => computer(c, 1)) : null,
+  };
+}
+export type DiverParts = ReturnType<typeof bakeDiver>;
+
+/** Draws the diver around (0, 0) = the middle of the body. About 200 units tall when upright. */
+export function drawDiver(ctx: Ctx, d: DiverParts, p: Pose) {
+  const { t, swim, power } = p;
   const breathe = Math.sin(t * 2.1);
   const kick = t * (3 + power * 9);
   const amp = swim * (10 + power * 18);
   const mix = (stand: number, water: number) => stand + (water - stand) * swim;
 
-  c.save();
-  const f = Math.abs(p.facing) < 0.15 ? 0.15 * (p.facing < 0 ? -1 : 1) : p.facing;
-  c.scale(f, 1);
-  c.rotate(p.tilt, 0, 0);
+  ctx.save();
+  ctx.scale(Math.abs(p.facing) < 0.15 ? 0.15 * (p.facing < 0 ? -1 : 1) : p.facing, 1);
+  turn(ctx, p.tilt);
 
-  const leg = (x: number, side: number, tone: string) => {
+  // Angles: 0 = straight down, positive = toward the front. The lower part goes under the upper part.
+  const limb = (x: number, y: number, a1: number, l1: number, a2: number, l2: number, upper: Sprite, lower: Sprite, end: Sprite, endTurn: number) => {
+    const kx = x + Math.sin(rad(a1)) * l1, ky = y + Math.cos(rad(a1)) * l1;
+    ctx.save();
+    ctx.translate(kx, ky);
+    turn(ctx, -a2);
+    put(ctx, lower);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(x, y);
+    turn(ctx, -a1);
+    put(ctx, upper);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(kx + Math.sin(rad(a2)) * l2, ky + Math.cos(rad(a2)) * l2);
+    turn(ctx, endTurn);
+    put(ctx, end);
+    ctx.restore();
+  };
+  const leg = (x: number, side: number, parts: DiverParts['near']) => {
     const hip = mix(side * 3, 6 + side * amp * Math.sin(kick));
-    const knee = hip - mix(0, 16 + amp * 0.6 * Math.sin(kick * 1 - side * 1.1));
-    const end = limb(c, x, 27, hip, 25, knee, 26, 16 * slim, tone, suit.limb);
-    c.save();
-    c.translate(end.x, end.y);
-    c.rotate(-knee * swim + mix(0, 74), 0, 0);
-    foot(c, art(gear.fins), tone);
-    c.restore();
+    const knee = hip - mix(0, 16 + amp * 0.6 * Math.sin(kick - side * 1.1));
+    limb(x, 27, hip, 25, knee, 26, parts.thigh, parts.shin, parts.foot, -knee * swim + mix(0, 74));
   };
-  const arm = (x: number, a1: number, a2: number, tone: string) => {
-    const end = limb(c, x * slim, -21, a1, 22, a2, 22, 13 * slim, tone, gear.suit > 1 ? suit.limb : undefined);
-    c.save();
-    c.translate(end.x, end.y);
-    c.rotate(-a2, 0, 0);
-    if (x > 0 && gear.light > 1) lightPiece(c, art(gear.light));
-    hand(c, art(gear.gloves), tone);
-    c.restore();
-    return end;
+  const arm = (x: number, a1: number, a2: number, parts: DiverParts['near']) =>
+    limb(x * d.slim, -21, a1, 22, a2, 22, parts.upperArm, parts.foreArm, parts.hand, -a2);
+  const atHead = (sprite: Sprite) => {
+    ctx.save();
+    ctx.translate(0, -34 + breathe * 0.8);
+    turn(ctx, -p.tilt * 0.72);
+    ctx.translate(2, -24);
+    put(ctx, sprite);
+    ctx.restore();
   };
 
-  const atHead = (draw: () => void) => {
-    c.save();
-    c.translate(2, -58 + breathe * 0.8);
-    c.rotate(-p.tilt * 0.72, -2, 24);
-    draw();
-    c.restore();
-  };
-
-  // Behind the body
-  atHead(() => drawBackHair(c, look));
-  if (gear.breathing > 1) { c.save(); c.translate(-29, -6); c.rotate(6, 0, 0); bottle(c, 2); c.restore(); }
-  if (gear.bag > 0) {
-    c.save();
-    c.translate(-27, 24);
-    c.rotate(-p.tilt * 0.55 + breathe * 3, 0, 0);
-    bagPiece(c, art(gear.bag));
-    c.restore();
-  }
-  arm(17, mix(17 + breathe * 2, 118 + 10 * Math.sin(kick * 0.35)), mix(26 + breathe * 2, 100 + 12 * Math.sin(kick * 0.35 + 0.6)), skin.shade);
-  leg(10, 1, skin.shade);
-  leg(-10, -1, skin.base);
-
-  c.save();
-  c.scale((1 + breathe * 0.012) * slim, 1 + breathe * 0.008);
-  torso(c, art(gear.suit), skin.base);
-  if (gear.buoyancy > 0) belt(c, art(gear.buoyancy));
-  c.restore();
-  if (gear.light === 1) { c.save(); c.translate(15, -4); c.rotate(12, 0, 0); lightPiece(c, 1); c.restore(); }
-  if (gear.computer > 1) {
-    c.drawPath(shape('M-16 -24 Q-14 -6 -6 -2'), line('#1D3E4C', 3.4));
-    c.save(); c.translate(-5, 6); computer(c, 2); c.restore();
-  }
-
-  atHead(() => {
-    drawFace(c, look, t, gear.breathing > 0);
-    if (gear.mask > 0) maskPiece(c, art(gear.mask));
-    if (gear.breathing > 0) mouthpiece(c, art(gear.breathing));
-  });
+  if (d.backHair) atHead(d.backHair);
+  if (d.bottle) { ctx.save(); ctx.translate(-29, -6); turn(ctx, 6); put(ctx, d.bottle); ctx.restore(); }
+  if (d.bag) { ctx.save(); ctx.translate(-27, 24); turn(ctx, -p.tilt * 0.55 + breathe * 3); put(ctx, d.bag); ctx.restore(); }
+  arm(17, mix(17 + breathe * 2, 118 + 10 * Math.sin(kick * 0.35)), mix(26 + breathe * 2, 100 + 12 * Math.sin(kick * 0.35 + 0.6)), d.far);
+  leg(10, 1, d.far);
+  leg(-10, -1, d.near);
+  ctx.save();
+  ctx.scale(1 + breathe * 0.012, 1 + breathe * 0.008);
+  put(ctx, d.body);
+  ctx.restore();
+  atHead(t % 3.7 < 0.13 ? d.blink : d.head);
 
   // Near arm on top, holding the weapon
   const a1 = mix(-16 - breathe * 2, -28 + 18 * Math.sin(kick * 0.35 + 2));
   const a2 = mix(-4 - breathe * 2, 22 + 16 * Math.sin(kick * 0.35 + 1.4));
-  if (gear.weapon > 0) {
-    const kx = -18 * slim + Math.sin(rad(a1)) * 22 + Math.sin(rad(a2)) * 22;
-    const ky = -21 + Math.cos(rad(a1)) * 22 + Math.cos(rad(a2)) * 22;
-    c.save();
-    c.translate(kx, ky);
-    c.rotate(gear.weapon === 1 ? -24 : -3, 0, 0);
-    weapon(c, art(gear.weapon));
-    c.restore();
+  const wx = -18 * d.slim + Math.sin(rad(a1)) * 22 + Math.sin(rad(a2)) * 22;
+  const wy = -21 + Math.cos(rad(a1)) * 22 + Math.cos(rad(a2)) * 22;
+  if (d.weapon) { ctx.save(); ctx.translate(wx, wy); turn(ctx, d.gear.weapon === 1 ? -24 : -3); put(ctx, d.weapon); ctx.restore(); }
+  arm(-18, a1, a2, d.near);
+  if (d.gauge) {
+    ctx.save();
+    ctx.translate(wx - Math.sin(rad(a2)) * 13, wy - Math.cos(rad(a2)) * 13);
+    turn(ctx, -a2);
+    put(ctx, d.gauge);
+    ctx.restore();
   }
-  const wrist = arm(-18, a1, a2, skin.base);
-  if (gear.computer === 1) {
-    c.save();
-    c.translate(wrist.x - Math.sin(rad(a2)) * 13, wrist.y - Math.cos(rad(a2)) * 13);
-    c.rotate(-a2, 0, 0);
-    computer(c, 1);
-    c.restore();
-  }
-  c.restore();
+  ctx.restore();
 }
 
 // Icons: where the middle of each piece is, and how much to enlarge it to fill a 100 x 100 box.

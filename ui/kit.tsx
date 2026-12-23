@@ -1,13 +1,13 @@
 // Shared look: colors, cards, buttons and small drawings used on every page.
-import { Canvas, Picture, Skia, type SkCanvas, type SkPicture, type SkSurface } from '@shopify/react-native-skia';
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Skia, type SkCanvas, type SkSurface } from '@shopify/react-native-skia';
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Image, Modal, PixelRatio, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
-import { useSharedValue } from 'react-native-reanimated';
-import { drawGearIcon } from '../art/diver';
+import { bakeDiver, drawGearIcon, type DiverParts } from '../art/diver';
 import { drawCoin, drawIcon, drawItem, TAB_ICONS, type IconName } from '../art/items';
-import { grad, record } from '../art/pen';
+import { grad } from '../art/pen';
+import { context, type Ctx } from '../art/sprites';
 import { drawBackHair, drawFace } from '../art/face';
-import type { Slot } from '../data/gear';
+import type { GearLevels, Slot } from '../data/gear';
 import type { Look } from '../data/looks';
 
 export const C = {
@@ -117,30 +117,42 @@ export function Coins({ n, size = 18, color = C.ink }: { n: number; size?: numbe
   );
 }
 
-/** A canvas that is redrawn on every frame. */
-export function Animated2D({ width, height, draw }: { width: number; height: number; draw: (c: SkCanvas, dt: number) => void }) {
+/** Image pixels per screen point. More than this cannot be seen, but costs a lot of speed. */
+export const sharpness = (max: number) => Math.min(window.devicePixelRatio || 1, max);
+
+/** A canvas that is redrawn on every frame, without involving the rest of the page. */
+export function Animated2D({ width, height, sharp, opaque = false, draw }: { width: number; height: number; sharp: number; opaque?: boolean; draw: (ctx: Ctx, dt: number) => void }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
   const latest = useRef(draw);
-  useEffect(() => { latest.current = draw; });
-  const empty = useMemo(() => record(() => {}), []);
-  const picture = useSharedValue(empty);
+  useLayoutEffect(() => { latest.current = draw; });
   useEffect(() => {
+    const el = canvas.current!;
+    el.width = Math.round(width * sharp);
+    el.height = Math.round(height * sharp);
+    const ctx = context(el, opaque);
     let id = 0, last = 0;
-    const shown: SkPicture[] = [];
     const loop = (now: number) => {
       id = requestAnimationFrame(loop);
-      // A long pause (app in the background) must not turn into one giant step
-      const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
+      // A late frame moves everything further, but a long pause (app in the background) must not become one giant step
+      const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
       last = now;
-      const next = record((c) => latest.current(c, dt));
-      picture.value = next;
-      // Free old frames, but only once they are surely off the screen
-      shown.push(next);
-      if (shown.length > 4) shown.shift()!.dispose();
+      ctx.setTransform(sharp, 0, 0, sharp, 0, 0);
+      if (!opaque) ctx.clearRect(0, 0, width, height);
+      latest.current(ctx, dt);
     };
     id = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(id);
-  }, [picture]);
-  return <Canvas style={{ width, height }} pointerEvents="none"><Picture picture={picture} /></Canvas>;
+    return () => { cancelAnimationFrame(id); el.width = el.height = 0; };
+  }, [width, height, sharp, opaque]);
+  return <canvas ref={canvas} style={{ width, height, display: 'block', pointerEvents: 'none' }} />;
+}
+
+/** The parts of one diver, drawn again only when the look or gear changes. */
+export function useDiver(gear: GearLevels, look: Look, res: number): DiverParts {
+  const key = JSON.stringify([gear, { ...look, name: '' }, res]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the key holds everything that matters
+  const parts = useMemo(() => bakeDiver(gear, look, res), [key]);
+  useEffect(() => () => parts.atlas.free(), [parts]);
+  return parts;
 }
 
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {

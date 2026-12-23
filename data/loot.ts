@@ -25,4 +25,4 @@ export const LOOT_BY_ID: Record<string, LootItem> = Object.fromEntries(LOOT.map(
 
 // By zone: what one loose coin is worth, and the coins inside a chest.
 export const COIN_VALUE = [1];
-export const CHEST_COINS = [3];
+export const CHEST_COINS = [2];

@@ -1,12 +1,14 @@
-import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { drawDiver } from '../art/diver';
-import { drawBeach } from '../art/ocean';
-import { fill, rect } from '../art/pen';
+import { drawBeach, drawBeachBack, drawBeachSand, warmDive } from '../art/ocean';
+import { Atlas, putAt, vivid } from '../art/sprites';
+import type { GearLevels } from '../data/gear';
 import type { Look } from '../data/looks';
 import type { Save } from '../game/save';
-import { Animated2D, Avatar, Button, C, Icon, Sheet, T } from './kit';
+import { Animated2D, Avatar, Button, C, Icon, Sheet, sharpness, T, useDiver } from './kit';
+import { diveRes } from './DiveScreen';
 import { Settings } from './Settings';
 
 interface Props { save: Save; look: Look; onEditLook: () => void; setSave: (s: Save) => void; onDive: () => void; onReset: () => void }
@@ -15,27 +17,20 @@ export function Home({ save, look, onEditLook, setSave, onDive, onReset }: Props
   const inset = useSafeAreaInsets();
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [open, setOpen] = useState<null | 'start' | 'settings'>(null);
-  const time = useRef(0);
   const from = (m: number) => (m === 0 ? 'Surface' : `${m} m checkpoint`);
 
-  // The diver stands above the DIVE box and is as big as the free space allows
-  const feet = size.h - 176;
-  const scale = Math.min((size.w * 0.62) / 130, (feet - inset.top - 70) / 235, 2.3);
+  // Draw the pieces of the dive now, so pressing DIVE starts right away
+  const { width } = useWindowDimensions();
+  useEffect(() => {
+    const id = setInterval(() => { if (warmDive(diveRes(width))) clearInterval(id); }, 60);
+    return () => clearInterval(id);
+  }, [width]);
 
   return (
     <View style={{ flex: 1 }} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       {size.w > 0 && (
         <View style={StyleSheet.absoluteFill}>
-          <Animated2D width={size.w} height={size.h} draw={(c, dt) => {
-            const t = (time.current += dt);
-            drawBeach(c, size.w, size.h, feet, t);
-            c.drawOval(rect(size.w / 2 - 52 * scale, feet - 6 * scale, 104 * scale, 13 * scale), fill('#B98F4E', 0.28));
-            c.save();
-            c.translate(size.w / 2, feet - 86 * scale + Math.sin(t * 2.1) * 1.5);
-            c.scale(scale, scale);
-            drawDiver(c, save.gear, look, { t, swim: 0, power: 0, facing: 1, tilt: Math.sin(t * 1.05) * 1.2 });
-            c.restore();
-          }} />
+          <HomeScene w={size.w} h={size.h} top={inset.top} gear={save.gear} look={look} />
         </View>
       )}
       <Pressable accessibilityRole="button" accessibilityLabel="Edit your diver" hitSlop={8} onPress={onEditLook} style={[s.avatar, { top: inset.top + 10 }]}>
@@ -68,6 +63,37 @@ export function Home({ save, look, onEditLook, setSave, onDive, onReset }: Props
     </View>
   );
 }
+
+const HomeScene = memo(function HomeScene({ w, h, top, gear, look }: { w: number; h: number; top: number; gear: GearLevels; look: Look }) {
+  const time = useRef(0);
+  // The diver stands above the DIVE box and is as big as the free space allows
+  const feet = h - 176;
+  const scale = Math.min((w * 0.62) / 130, (feet - top - 70) / 235, 2.3);
+  const sharp = sharpness(3);
+  const diver = useDiver(gear, look, scale * sharp);
+  const beach = useMemo(() => {
+    const atlas = new Atlas();
+    return {
+      atlas,
+      back: atlas.paint('back', [0, 0, w, h], Math.min(sharp, 2), (c) => drawBeachBack(c, w, h, feet)),
+      sand: atlas.paint('sand', [0, Math.round(feet - h * 0.045) - 30, w, h - feet + h * 0.045 + 45], sharp, (c) => drawBeachSand(c, w, h, feet)),
+      shadow: atlas.paint('shadow', [-54, -8, 108, 16], scale * sharp, (c) => { c.fillStyle = vivid('#B98F4E', 0.28); c.beginPath(); c.ellipse(0, 0, 52, 6.5, 0, 0, Math.PI * 2); c.fill(); }),
+    };
+  }, [w, h, feet, scale, sharp]);
+  useEffect(() => () => beach.atlas.free(), [beach]);
+  return (
+    <Animated2D width={w} height={h} sharp={sharp} opaque draw={(ctx, dt) => {
+      const t = (time.current += dt);
+      drawBeach(ctx, beach.back, beach.sand, w, h, feet, t);
+      putAt(ctx, beach.shadow, w / 2, feet, scale);
+      ctx.save();
+      ctx.translate(w / 2, feet - 86 * scale + Math.sin(t * 2.1) * 1.5);
+      ctx.scale(scale, scale);
+      drawDiver(ctx, diver, { t, swim: 0, power: 0, facing: 1, tilt: Math.sin(t * 1.05) * 1.2 });
+      ctx.restore();
+    }} />
+  );
+});
 
 const s = StyleSheet.create({
   avatar: { position: 'absolute', left: 16, borderRadius: 29, borderWidth: 3, borderColor: '#FFFFFF' },

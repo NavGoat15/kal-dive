@@ -4,13 +4,16 @@ import { drawDiver } from '../art/diver';
 import { GEAR, gearText, RARITY, SLOTS, type Slot } from '../data/gear';
 import type { Look } from '../data/looks';
 import { betterSpare, equip, type Save } from '../game/save';
-import { Animated2D, Button, C, Card, Coins, GearIcon, Mark, PAGE, Sheet, T } from './kit';
+import { Animated2D, Button, C, Card, Coins, GearIcon, Mark, PAGE, Sheet, sharpness, T, useDiver } from './kit';
 
 export function DiverPage({ save, look, setSave }: { save: Save; look: Look; setSave: (s: Save) => void }) {
   const { width } = useWindowDimensions();
   const [open, setOpen] = useState<Slot | null>(null);
   const time = useRef(0);
   const mid = Math.min(width, 460) - 36 - 2 * 66;
+  const k = Math.min(mid / 150, 1.5);
+  const sharp = sharpness(3);
+  const diver = useDiver(save.gear, look, k * sharp);
   const column = (slots: readonly Slot[]) => (
     <View style={{ gap: 10 }}>
       {slots.map((slot) => {
@@ -30,12 +33,11 @@ export function DiverPage({ save, look, setSave }: { save: Save; look: Look; set
     <ScrollView contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 18, paddingBottom: 24, gap: 14 }}>
       <View style={s.stage}>
         {column(SLOTS.slice(0, 5))}
-        <Animated2D width={mid} height={370} draw={(c, dt) => {
+        <Animated2D width={mid} height={370} sharp={sharp} draw={(ctx, dt) => {
           const t = (time.current += dt);
-          const k = Math.min(mid / 150, 1.5);
-          c.translate(mid / 2, 200);
-          c.scale(k, k);
-          drawDiver(c, save.gear, look, { t, swim: 0, power: 0, facing: 1, tilt: 0 });
+          ctx.translate(mid / 2, 200);
+          ctx.scale(k, k);
+          drawDiver(ctx, diver, { t, swim: 0, power: 0, facing: 1, tilt: 0 });
         }} />
         {column(SLOTS.slice(5))}
       </View>

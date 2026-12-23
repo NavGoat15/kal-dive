@@ -18,6 +18,7 @@ export interface Save {
   bestDive: number;
   totalCoins: number;
   vibration: boolean;
+  showFps: boolean;
 }
 
 export const NEW_SAVE: Save = {
@@ -25,7 +26,7 @@ export const NEW_SAVE: Save = {
   coins: 0,
   gear: { suit: 1, breathing: 0, mask: 0, fins: 0, light: 0, weapon: 0, buoyancy: 0, bag: 0, gloves: 0, computer: 0 },
   stash: {}, spares: [], checkpoints: [], startFrom: 0, found: [],
-  dives: 0, deepest: 0, bestDive: 0, totalCoins: 0, vibration: true,
+  dives: 0, deepest: 0, bestDive: 0, totalCoins: 0, vibration: true, showFps: false,
 };
 
 /** Fill in anything missing, so saves from older versions of the game keep working. */
@@ -81,6 +82,13 @@ export function buy(s: Save, slot: Slot): Save {
     gear: { ...s.gear, [slot]: old + 1 },
     spares: keepOld ? [...s.spares, { slot, level: old }] : s.spares,
   };
+}
+
+/** The best level owned in each slot, counting spare gear at home. */
+export function ownedGear(s: Save): GearLevels {
+  const best = { ...s.gear };
+  for (const g of s.spares) best[g.slot] = Math.max(best[g.slot], g.level);
+  return best;
 }
 
 /** Position in `spares` of the best piece that is better than what the player wears in this slot, or -1. */

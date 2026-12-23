@@ -11,6 +11,10 @@ export function Settings({ save, setSave, onReset, onClose }: { save: Save; setS
         <T bold size={17}>Vibration</T>
         <Switch accessibilityLabel="Vibration" value={save.vibration} onValueChange={(vibration) => setSave({ ...save, vibration })} trackColor={{ true: C.main, false: C.off }} thumbColor="#FFFFFF" />
       </View>
+      <View style={s.row}>
+        <T bold size={17}>Show FPS</T>
+        <Switch accessibilityLabel="Show FPS" value={save.showFps} onValueChange={(showFps) => setSave({ ...save, showFps })} trackColor={{ true: C.main, false: C.off }} thumbColor="#FFFFFF" />
+      </View>
       {onReset && asked === 0 && <Button kind="quiet" title="Reset game" onPress={() => setAsked(1)} />}
       {onReset && asked > 0 && (
         <>

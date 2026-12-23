@@ -2,8 +2,8 @@
 import { GEAR, MAX_GEAR_LEVEL, SLOTS, SUIT_SAFE_DEPTH, type GearLevels, type Slot } from '../data/gear.ts';
 import { CHEST_COINS, COIN_VALUE, LOOT, LOOT_BY_ID, LOOT_RARITY } from '../data/loot.ts';
 import {
-  BASE_SPEED, CHEST_SECONDS, CHESTS_PER_DIVE, COINS_PER_DIVE, DROWN_DAMAGE, GEAR_CHEST_BETTER, GEAR_CHEST_CHANCE, LOOT_PER_DIVE,
-  SNORKEL_REFILL_BONUS, SURFACE_REFILL, WORLD_WIDTH,
+  BASE_SPEED, CHEST_SECONDS, CHESTS_PER_DIVE, COINS_PER_DIVE, DROWN_DAMAGE, GEAR_CHEST_CHANCE, LOOT_PER_DIVE,
+  SNORKEL_REFILL_BONUS, SURFACE_REFILL, WORLD_WIDTH, ZONE_INCOME,
 } from '../data/tuning.ts';
 import { BUILT_ZONES, CHECKPOINTS, depthAt, yAtDepth, ZONE_Y, zoneAt } from '../data/zones.ts';
 
@@ -18,7 +18,8 @@ export interface Ledge { x1: number; x2: number; y: number; r: number; look: num
 export interface Loot { x: number; y: number; id: string; floating: boolean; taken: boolean }
 export interface Coin { x: number; y: number; taken: boolean }
 export interface GearPiece { slot: Slot; level: number }
-export interface Chest { x: number; y: number; id: string; gear?: GearPiece; hold: number; open: boolean }
+/** Brown chests hold loot (id). Blue chests hold gear that is better than all you own, or many coins if there is none left. */
+export interface Chest { x: number; y: number; id: string; blue: boolean; gear?: GearPiece; hold: number; open: boolean }
 export interface School { x: number; y: number; dir: number; look: number; scare: number }
 export interface Bubble { x: number; y: number; r: number; age: number }
 
@@ -26,6 +27,7 @@ export type DiveEvent =
   | { type: 'loot'; id: string; first: boolean }
   | { type: 'coin'; amount: number }
   | { type: 'gear'; piece: GearPiece }
+  | { type: 'treasure'; amount: number }
   | { type: 'bagFull' } | { type: 'lowAir' } | { type: 'noAir' } | { type: 'hurt' }
   | { type: 'checkpoint'; depth: number }
   | { type: 'zone'; zone: number };
@@ -71,12 +73,15 @@ export function ledgeGap(l: Ledge, x: number, y: number): number {
   return Math.hypot(x - nx, y - l.y) - l.r;
 }
 
-/** A piece the player can really use: the next level of a random slot. Suits are only sold, because they open new zones. */
-export function rollGear(gear: GearLevels, zone: number, rng: Rng): GearPiece | undefined {
-  const cap = Math.min(MAX_GEAR_LEVEL, zone + 1 + (rng() < GEAR_CHEST_BETTER ? 1 : 0));
-  const slots = SLOTS.filter((s) => s !== 'suit' && gear[s] < cap);
+/**
+ * Gear for a blue chest: always one level above the best piece owned in that slot, worn or not, and never above the
+ * level of the zone. Undefined when nothing better is left. Suits are only sold, because they open new zones.
+ */
+export function rollGear(owned: GearLevels, zone: number, rng: Rng): GearPiece | undefined {
+  const cap = Math.min(MAX_GEAR_LEVEL, zone + 1);
+  const slots = SLOTS.filter((s) => s !== 'suit' && owned[s] < cap);
   const slot = slots[Math.floor(rng() * slots.length)];
-  return slot && { slot, level: gear[slot] + 1 };
+  return slot && { slot, level: owned[slot] + 1 };
 }
 
 function makeLedges(rng: Rng): Ledge[] {
@@ -97,7 +102,7 @@ function makeLedges(rng: Rng): Ledge[] {
   return out;
 }
 
-export function makeDive(gear: GearLevels, startDepth: number, unlocked: number[], found: string[], rng: Rng = Math.random): Dive {
+export function makeDive(gear: GearLevels, startDepth: number, unlocked: number[], found: string[], rng: Rng = Math.random, owned: GearLevels = gear): Dive {
   const ledges = makeLedges(rng);
   const openSpot = () => {
     for (;;) {
@@ -113,13 +118,13 @@ export function makeDive(gear: GearLevels, startDepth: number, unlocked: number[
 
   const chests: Chest[] = [];
   for (const l of [...ledges].sort((a, b) => b.y - a.y).filter((_, i) => i % 3 === 1).slice(0, CHESTS_PER_DIVE)) {
-    chests.push({ x: (l.x1 + l.x2) / 2, y: l.y - l.r - 14, id: rollLoot(0, rng, 1), hold: 0, open: false });
+    chests.push({ x: (l.x1 + l.x2) / 2, y: l.y - l.r - 14, id: rollLoot(0, rng, 1), blue: false, hold: 0, open: false });
   }
-  const piece = rng() < GEAR_CHEST_CHANCE ? rollGear(gear, 0, rng) : undefined;
+  const blue = rng() < GEAR_CHEST_CHANCE;
   const free = ledges.filter((l) => !chests.some((o) => ledgeGap(l, o.x, o.y) < 30));
-  if (piece && free.length > 0) {
+  if (blue && free.length > 0) {
     const l = free[Math.floor(rng() * free.length)];
-    chests.push({ x: (l.x1 + l.x2) / 2, y: l.y - l.r - 14, id: '', gear: piece, hold: 0, open: false });
+    chests.push({ x: (l.x1 + l.x2) / 2, y: l.y - l.r - 14, id: '', blue: true, gear: rollGear(owned, 0, rng), hold: 0, open: false });
   }
   const loot: Loot[] = [];
   while (loot.length < LOOT_PER_DIVE) {
@@ -175,12 +180,17 @@ export function rescue(d: Dive, rng: Rng = Math.random) {
 
 /** Move the dive forward by dt seconds. ix, iy is the joystick, each from -1 to 1. */
 export function step(d: Dive, ix: number, iy: number, dt: number, rng: Rng = Math.random) {
-  if (d.over) return;
+  // A late frame is played as several small steps, so swimming is the same at any frame rate.
+  for (let left = dt; left > 1e-6 && !d.over; left -= STEP) tick(d, ix, iy, Math.min(left, STEP), rng);
+}
+const STEP = 1 / 60;
+
+function tick(d: Dive, ix: number, iy: number, dt: number, rng: Rng) {
   d.t += dt;
 
   // Swimming
   const speed = BASE_SPEED * (GEAR.fins.values[d.gear.fins] / 100);
-  const ease = Math.min(1, dt * 5);
+  const ease = 1 - Math.exp(-5 * dt);
   let wantY = iy * speed * (1 + GEAR.buoyancy.values[d.gear.buoyancy] / 100);
   // Unfinished water: a visible upward current that gets stronger the deeper you push.
   if (d.y > BUILT_BOTTOM) wantY -= ((d.y - BUILT_BOTTOM) / 260) * speed * 1.5;
@@ -242,6 +252,10 @@ export function step(d: Dive, ix: number, iy: number, dt: number, rng: Rng = Mat
         c.open = true;
         d.gearFound.push(c.gear);
         d.events.push({ type: 'gear', piece: c.gear });
+      } else if (c.blue) {
+        c.open = true;
+        d.coins += ZONE_INCOME[0];
+        d.events.push({ type: 'treasure', amount: ZONE_INCOME[0] });
       } else if (takeItem(d, c.id)) {
         c.open = true;
         d.coins += CHEST_COINS[0];
@@ -274,7 +288,8 @@ export function step(d: Dive, ix: number, iy: number, dt: number, rng: Rng = Mat
     d.bubbles.push({ x: d.x + (rng() - 0.5) * 16, y: d.y - 14, r: 2 + rng() * 4, age: 0 });
   }
   for (const b of d.bubbles) { b.age += dt; b.y -= (45 + b.r * 6) * dt; b.x += Math.sin(b.age * 5 + b.r) * 14 * dt; }
-  d.bubbles = d.bubbles.filter((b) => b.age < 5 && b.y > 0);
+  // The oldest bubble is always first
+  while (d.bubbles.length > 0 && (d.bubbles[0].age >= 5 || d.bubbles[0].y <= 0)) d.bubbles.shift();
 
   if (d.hp <= 0) rescue(d, rng);
 }

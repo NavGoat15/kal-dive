@@ -2,10 +2,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SLOTS } from '../data/gear.ts';
-import { WORLD_WIDTH } from '../data/tuning.ts';
+import { CHEST_COINS } from '../data/loot.ts';
+import { WORLD_WIDTH, ZONE_INCOME } from '../data/tuning.ts';
 import { depthAt, yAtDepth, CHECKPOINTS, ZONE_Y, ZONES } from '../data/zones.ts';
 import { bagValue, BUILT_BOTTOM, DIVER_R, ledgeGap, makeDive, rescue, rollGear, ROPE_X, step, type Dive } from '../game/dive.ts';
-import { betterSpare, buy, canBuy, equip, toBuy, toEquip, toSell, finishDive, fromStored, NEW_SAVE, sellAll, sellOne, sellSpare, type Save } from '../game/save.ts';
+import { betterSpare, buy, canBuy, equip, ownedGear, toBuy, toEquip, toSell, finishDive, fromStored, NEW_SAVE, sellAll, sellOne, sellSpare, type Save } from '../game/save.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -62,7 +63,7 @@ test('the bag never overfills and the rest stays in the sea', () => {
 test('chest needs 2 seconds beside it', () => {
   const d = dive(NEW_SAVE);
   d.loot = []; d.coinSpots = [];
-  d.chests = [{ x: d.x + 20, y: d.y, id: 'silverring', hold: 0, open: false }];
+  d.chests = [{ x: d.x + 20, y: d.y, id: 'silverring', blue: false, hold: 0, open: false }];
   run(d, 1.8, 0, 0);
   assert.equal(d.bag.length, 0);
   run(d, 0.4, 0, 0);
@@ -118,12 +119,13 @@ test('zone 1 balance: about 5 dives for all level 1 gear plus the next suit', ()
     const wants = [...SLOTS].filter((x) => x !== 'suit').sort((a, b) => (a === 'bag' ? -1 : b === 'bag' ? 1 : 0));
     let n = 0;
     while (s.gear.suit < 2) {
-      const d = makeDive(s.gear, 0, [], [], rng);
+      const d = makeDive(s.gear, 0, [], [], rng, ownedGear(s));
       // A normal player fills the bag, opens one of the two chests and finds about half the coins.
-      d.bag = d.loot.slice(0, d.bagMax - 1).map((l) => l.id).concat(d.chests.filter((c) => !c.gear).slice(0, 1).map((c) => c.id));
+      d.bag = d.loot.slice(0, d.bagMax - 1).map((l) => l.id).concat(d.chests.filter((c) => !c.blue).slice(0, 1).map((c) => c.id));
       // Blue chests glow, so assume two out of three get opened. Better gear is worn, the rest is sold.
       for (const c of d.chests) if (c.gear && rng() < 0.67) d.gearFound.push(c.gear);
-      d.coins = Math.round(d.coinSpots.length / 2) + 3;
+      d.coins = Math.round(d.coinSpots.length / 2) + CHEST_COINS[0];
+      if (d.chests.some((c) => c.blue && !c.gear) && rng() < 0.67) d.coins += ZONE_INCOME[0];
       const worth = bagValue(d.bag) + d.coins;
       if (n === 0) worstFirst = Math.min(worstFirst, worth);
       s = sellAll(finishDive(s, d));
@@ -154,11 +156,12 @@ test('blue chests: gear is usable, needs no bag space, survives a rescue and can
     const g = dive(NEW_SAVE, seed).chests.find((c) => c.gear)?.gear;
     if (g) { seen++; assert.ok(g.slot !== 'suit' && g.level === 1); }
   }
-  assert.ok(seen > 100 && seen < 200, `${seen} of 300 dives had one`);
+  assert.ok(seen > 75 && seen < 125, `${seen} of 300 dives had one`);
+  console.log(`blue chest in ${seen} of 300 dives`);
 
   const d = dive(NEW_SAVE);
   d.loot = []; d.coinSpots = []; d.bag = ['seashell', 'seashell', 'seashell', 'seashell'];
-  d.chests = [{ x: d.x, y: d.y, id: '', gear: { slot: 'fins', level: 1 }, hold: 0, open: false }];
+  d.chests = [{ x: d.x, y: d.y, id: '', blue: true, gear: { slot: 'fins', level: 1 }, hold: 0, open: false }];
   run(d, 2.2, 0, 0);
   assert.equal(d.chests[0].open, true);
   rescue(d);
@@ -179,4 +182,39 @@ test('menu marks: only when there is something to do', () => {
   assert.ok(toBuy({ ...NEW_SAVE, coins: 8 }));
   const found: Save = { ...NEW_SAVE, spares: [{ slot: 'mask', level: 1 }] };
   assert.ok(toEquip(found) && !toSell(found), 'a better piece is for wearing, not for selling');
+});
+
+test('blue chests are never worthless: always better than all owned gear, or a full dive of coins', () => {
+  // Random players: some gear worn, some better or equal pieces lying at home unworn
+  for (let seed = 0; seed < 3000; seed++) {
+    const rng = seeded(seed);
+    const gear = { ...NEW_SAVE.gear };
+    const spares: Save['spares'] = [];
+    for (const slot of SLOTS) {
+      if (slot !== 'suit') gear[slot] = Math.floor(rng() * 3);
+      if (rng() < 0.4) spares.push({ slot, level: 1 + Math.floor(rng() * 2) });
+    }
+    const s: Save = { ...NEW_SAVE, gear, spares };
+    for (const zone of [0, 1, 2]) {
+      const g = rollGear(ownedGear(s), zone, rng);
+      if (!g) { for (const slot of SLOTS) assert.ok(slot === 'suit' || ownedGear(s)[slot] >= Math.min(2, zone + 1), 'gear was still left'); continue; }
+      assert.ok(g.level <= zone + 1, 'above the zone');
+      assert.ok(g.level > gear[g.slot] && spares.every((x) => x.slot !== g.slot || x.level < g.level), 'not better');
+    }
+  }
+  const d = dive(NEW_SAVE);
+  d.loot = []; d.coinSpots = [];
+  d.chests = [{ x: d.x, y: d.y, id: '', blue: true, hold: 0, open: false }];
+  run(d, 2.2, 0, 0);
+  assert.equal(d.coins, ZONE_INCOME[0]);
+});
+
+test('swimming goes equally far at 120, 60, 30 and 12 frames per second', () => {
+  const far = [120, 60, 30, 12].map((fps) => {
+    const d = dive(NEW_SAVE);
+    d.ledges = [];
+    for (let i = 0; i < fps * 3; i++) step(d, 0.6, 0.8, 1 / fps, seeded(i));
+    return Math.hypot(d.x - d.startX, d.y - d.startY);
+  });
+  for (const x of far) assert.ok(Math.abs(x - far[1]) < 4, far.map((v) => v.toFixed(1)).join(' / '));
 });

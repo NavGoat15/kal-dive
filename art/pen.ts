@@ -1,9 +1,8 @@
 // Small drawing helpers. Paints, gradients and shapes are made once and reused, which keeps drawing fast.
-import { PaintStyle, Skia, StrokeCap, StrokeJoin, TileMode, type SkCanvas, type SkPaint, type SkPath, type SkPicture } from '@shopify/react-native-skia';
+import { PaintStyle, Skia, StrokeCap, StrokeJoin, TileMode, type SkPaint, type SkPath } from '@shopify/react-native-skia';
 
 const cache = new Map<string, SkPaint>();
 const shapes = new Map<string, SkPath>();
-const pictures = new Map<string, SkPicture>();
 
 function remember(key: string, make: () => SkPaint): SkPaint {
   let p = cache.get(key);
@@ -65,24 +64,3 @@ export function shape(svg: string): SkPath {
 
 export const rect = (x: number, y: number, w: number, h: number) => Skia.XYWHRect(x, y, w, h);
 export const round = (x: number, y: number, w: number, h: number, r: number) => Skia.RRectXY(Skia.XYWHRect(x, y, w, h), r, r);
-
-export function record(draw: (c: SkCanvas) => void): SkPicture {
-  const rec = Skia.PictureRecorder();
-  draw(rec.beginRecording(Skia.XYWHRect(-5000, -5000, 10000, 30000)));
-  const picture = rec.finishRecordingAsPicture();
-  rec.dispose(); // browsers do not free drawing memory by themselves
-  return picture;
-}
-
-/** A drawing that never changes: recorded the first time, then replayed. */
-export function still(key: string, draw: (c: SkCanvas) => void): SkPicture {
-  let p = pictures.get(key);
-  if (!p) pictures.set(key, (p = record(draw)));
-  return p;
-}
-
-/** Draw a shape that is only needed for this one frame, then free its memory. */
-export function drawOnce(c: SkCanvas, path: SkPath, ...paints: SkPaint[]) {
-  for (const p of paints) c.drawPath(path, p);
-  path.dispose();
-}

@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { drawDiver } from '../art/diver';
 import type { GearLevels } from '../data/gear';
 import { BEARDS, BODIES, BROWS, EYE_COLORS, EYES, HAIR_COLORS, HAIRS, MOUTHS, NOSES, PRESETS, SKINS, type Look } from '../data/looks';
-import { Animated2D, Avatar, Button, C, T } from './kit';
+import { Animated2D, Avatar, Button, C, sharpness, T, useDiver } from './kit';
 
 const PARTS = [
   { key: 'skin', label: 'Skin', options: Object.keys(SKINS) },
@@ -36,6 +36,9 @@ export function LookEditor({ look, gear, onDone, onCancel }: { look: Look | null
   const w = Math.min(width, 460);
   // Bare face while editing, so masks and hoses do not hide what you choose
   const bare = { ...gear, mask: 0, breathing: 0, weapon: 0 };
+  const k = stage / 196;
+  const sharp = sharpness(3);
+  const diver = useDiver(bare, draft, k * sharp);
 
   return (
     <View style={{ flex: 1, backgroundColor: '#CFF1F5', paddingTop: inset.top + 10 }}>
@@ -44,12 +47,11 @@ export function LookEditor({ look, gear, onDone, onCancel }: { look: Look | null
         {onCancel && <Button title="Cancel" kind="quiet" onPress={onCancel} />}
       </View>
       <View style={{ alignSelf: 'center' }}>
-        <Animated2D width={w} height={stage} draw={(c, dt) => {
+        <Animated2D width={w} height={stage} sharp={sharp} draw={(ctx, dt) => {
           const t = (time.current += dt);
-          const k = stage / 196;
-          c.translate(w / 2, stage * 0.72);
-          c.scale(k, k);
-          drawDiver(c, bare, draft, { t, swim: 0, power: 0, facing: 1, tilt: 0 });
+          ctx.translate(w / 2, stage * 0.72);
+          ctx.scale(k, k);
+          drawDiver(ctx, diver, { t, swim: 0, power: 0, facing: 1, tilt: 0 });
         }} />
       </View>
       <View style={s.panel}>

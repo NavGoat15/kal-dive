@@ -9,6 +9,7 @@ import type { Dive } from './game/dive';
 import { finishDive, fromStored, NEW_SAVE, toBuy, toEquip, toSell, type Save } from './game/save';
 import { DiverPage } from './ui/DiverPage';
 import { DiveScreen } from './ui/DiveScreen';
+import { Fps } from './ui/Fps';
 import { Home } from './ui/Home';
 import { C, Coins, Mark, PAGE, T, TabIcon, type Page } from './ui/kit';
 import { LookEditor } from './ui/LookEditor';
@@ -18,7 +19,13 @@ import { Results } from './ui/Results';
 const KEY = 'kal-dive-save';
 const PAGES: Page[] = ['Diver', 'Quests', 'Home', 'Market', 'Map'];
 
+/** The game, with the speed meter on top when it is switched on in Settings. */
 function Game() {
+  const [fps, setFps] = useState(false);
+  return <><Pages onFps={setFps} />{fps && <Fps />}</>;
+}
+
+function Pages({ onFps }: { onFps: (on: boolean) => void }) {
   const inset = useSafeAreaInsets();
   const [save, setSaveState] = useState<Save | null>(null);
   const [page, setPage] = useState<Page>('Home');
@@ -54,6 +61,9 @@ function Game() {
     });
     return () => back.remove();
   }, [mode, page]);
+
+  const showFps = !!save?.showFps;
+  useEffect(() => onFps(showFps), [onFps, showFps]);
 
   if (!save) return <View style={{ flex: 1, backgroundColor: C.page }} />;
 
