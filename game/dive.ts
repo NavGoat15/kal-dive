@@ -36,6 +36,9 @@ export interface Dive {
   gear: GearLevels;
   t: number;
   x: number; y: number; vx: number; vy: number;
+  ix: number; iy: number; // the joystick, for drawing the body
+  reach: { x: number; y: number; t: number } | null; // last thing the diver reached for, and when
+  hurtAt: number;
   hp: number; maxHp: number; air: number; maxAir: number;
   bag: string[]; bagMax: number; coins: number;
   maxDepth: number; zone: number;
@@ -149,7 +152,7 @@ export function makeDive(gear: GearLevels, startDepth: number, unlocked: number[
   const maxHp = GEAR.suit.values[gear.suit];
   const maxAir = GEAR.breathing.values[gear.breathing];
   return {
-    gear, t: 0, x, y, vx: 0, vy: 0, hp: maxHp, maxHp, air: maxAir, maxAir,
+    gear, t: 0, x, y, vx: 0, vy: 0, ix: 0, iy: 0, reach: null, hurtAt: -9, hp: maxHp, maxHp, air: maxAir, maxAir,
     bag: [], bagMax: GEAR.bag.values[gear.bag], coins: 0, maxDepth: startDepth, zone: -1,
     unlocked: [...unlocked], found: new Set(found), newFinds: [], gearFound: [],
     ledges, loot, coinSpots, chests, schools, bubbles: [],
@@ -187,10 +190,12 @@ const STEP = 1 / 60;
 
 function tick(d: Dive, ix: number, iy: number, dt: number, rng: Rng) {
   d.t += dt;
+  d.ix = ix;
+  d.iy = iy;
 
   // Swimming
   const speed = BASE_SPEED * (GEAR.fins.values[d.gear.fins] / 100);
-  const ease = 1 - Math.exp(-5 * dt);
+  const ease = 1 - Math.exp(-(Math.hypot(ix, iy) > 0.05 ? 6 : 1.9) * dt); // quick with the thumb down, a long glide without
   let wantY = iy * speed * (1 + GEAR.buoyancy.values[d.gear.buoyancy] / 100);
   // Unfinished water: a visible upward current that gets stronger the deeper you push.
   if (d.y > BUILT_BOTTOM) wantY -= ((d.y - BUILT_BOTTOM) / 260) * speed * 1.5;
@@ -227,18 +232,22 @@ function tick(d: Dive, ix: number, iy: number, dt: number, rng: Rng) {
     if (d.air === 0) {
       d.hp = Math.max(0, d.hp - d.maxHp * DROWN_DAMAGE * dt);
       d.hurtTimer -= dt;
-      if (d.hurtTimer <= 0) { d.events.push({ type: 'hurt' }); d.hurtTimer = 1; }
+      if (d.hurtTimer <= 0) { d.events.push({ type: 'hurt' }); d.hurtTimer = 1; d.hurtAt = d.t; }
     }
   }
 
   // Picking things up
   d.fullTimer -= dt;
   for (const l of d.loot) {
-    if (!l.taken && Math.hypot(l.x - d.x, l.y - d.y) < DIVER_R + 20) l.taken = takeItem(d, l.id);
+    if (!l.taken && Math.hypot(l.x - d.x, l.y - d.y) < DIVER_R + 20) {
+      l.taken = takeItem(d, l.id);
+      if (l.taken) d.reach = { x: l.x, y: l.y, t: d.t };
+    }
   }
   for (const c of d.coinSpots) {
     if (!c.taken && Math.hypot(c.x - d.x, c.y - d.y) < DIVER_R + 18) {
       c.taken = true;
+      d.reach = { x: c.x, y: c.y, t: d.t };
       d.coins += COIN_VALUE[0];
       d.events.push({ type: 'coin', amount: COIN_VALUE[0] });
     }
@@ -246,6 +255,7 @@ function tick(d: Dive, ix: number, iy: number, dt: number, rng: Rng) {
   for (const c of d.chests) {
     if (c.open) continue;
     const near = Math.hypot(c.x - d.x, c.y - d.y) < DIVER_R + 48;
+    if (near) d.reach = { x: c.x, y: c.y, t: d.t };
     c.hold = near ? c.hold + dt : Math.max(0, c.hold - dt * 2);
     if (c.hold >= CHEST_SECONDS) {
       if (c.gear) {

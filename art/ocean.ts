@@ -10,7 +10,7 @@ import { BUILT_BOTTOM, ROPE_X, wallLeft, wallRight, type Dive, type Ledge } from
 import { bakeDiver, drawDiver } from './diver.ts';
 import { drawChest, drawCoin, drawGlow, drawItem } from './items.ts';
 import { fill, grad, line, radial, rect, round, shape, soft, solid, stain, wear } from './pen.ts';
-import { swimPose } from './swim';
+import { newMotion, swim, type Motion } from './swim';
 import { Atlas, context, gradient, NOT_NOW, put, putAt, turn, vivid, type Ctx, type Sprite } from './sprites';
 
 const DIVER_SCALE = 0.62;
@@ -185,7 +185,7 @@ function makeCommon(res: number, atlas: Atlas) {
       solid(c, 'M-17 0 H17 L14 15 C8 19 -8 19 -14 15 Z', '#5B3320', 6, { lit: 0.6, inside: () => { stain(c, [[-8, 8, 6], [10, 4, 5]], '#2A1A12', 0.6); wear(c, [-17, 0, 34, 18], 18, '#B98A66', 3, 0.4, 0.9); } });
     }),
     // Soft, blurry things need very few pixels
-    ray: atlas.paint('ray', [-120, 0, 240, 900], res * 0.3, (ctx) => {
+    ray: atlas.paint('ray', [-120, 0, 240, 900], res * 0.8, (ctx) => {
       ctx.fillStyle = gradient(ctx, 0, 720, [[0, '#CFE3E2', 0.05], [1, '#CFE3E2', 0]]);
       for (let i = 0; i < 6; i++) {
         const w = 26 - i * 4;
@@ -237,7 +237,7 @@ export function warmDive(res: number): boolean {
 
 /** What the camera and the diver's body are doing, and all images of this dive. */
 export interface View {
-  camX: number; camY: number; facing: number; tilt: number;
+  camX: number; camY: number; body: Motion;
   common: Common; atlas: Atlas; diver: ReturnType<typeof bakeDiver>;
   ledges: Sprite[]; cliffs: Sprite[][]; haze: Sprite;
   water: HTMLCanvasElement; deep: HTMLCanvasElement; sky: CanvasGradient | null;
@@ -265,7 +265,7 @@ export function newView(d: Dive, look: Look, res: number): View {
   const clear = 135 * (1 + GEAR.mask.values[d.gear.mask] / 100) + (d.gear.mask > 0 ? 35 : 0);
   const tiles = Math.ceil((BUILT_BOTTOM + 800) / CLIFF_TILE);
   return {
-    camX: d.x, camY: d.y, facing: 1, tilt: 30,
+    camX: d.x, camY: d.y, body: newMotion(),
     common: getCommon(res), atlas, diver: bakeDiver(d.gear, look, res * DIVER_SCALE),
     ledges: d.ledges.map((l, i) => {
       const w = (l.x2 - l.x1) / 2 + l.r + 2;
@@ -299,7 +299,8 @@ export function freeView(v: View) {
  */
 export function warmUp(ctx: Ctx, d: Dive, v: View, w: number, h: number) {
   const { x, y, vx, vy, t, air, bubbles, chests } = d;
-  const { camX, camY, facing, tilt } = v;
+  const { camX, camY, body } = v;
+  v.body = structuredClone(body);
   const spots = [[ROPE_X, 0], [80, 500], [WORLD_WIDTH - 80, 900], [ROPE_X, BUILT_BOTTOM + 100]];
   for (const [px, py] of spots) {
     d.x = v.camX = px; d.y = v.camY = py; d.air = 0;
@@ -308,7 +309,7 @@ export function warmUp(ctx: Ctx, d: Dive, v: View, w: number, h: number) {
     drawDive(ctx, d, v, w, h, 0);
   }
   Object.assign(d, { x, y, vx, vy, t, air, bubbles, chests });
-  Object.assign(v, { camX, camY, facing, tilt });
+  Object.assign(v, { camX, camY, body });
   const every = [...Object.values(v.common.loot), ...v.common.decor, ...v.common.far, v.common.halo, v.common.dust, v.common.clouds, v.common.chain, ...v.common.fish, ...v.ledges, v.diver.blink, v.diver.headBack, v.diver.bodyBack];
   for (const s of every) { ctx.save(); ctx.translate(w / 2, h / 2); ctx.rotate(0.1); put(ctx, s); ctx.restore(); }
 }
@@ -487,18 +488,16 @@ export function drawDive(ctx: Ctx, d: Dive, v: View, w: number, h: number, dt: n
     putAt(ctx, art.clouds, left * 0.4 - 60 - ((t * 6) % 200), -172);
     putAt(ctx, art.buoy, ROPE_X, Math.sin(t * 1.3) * 3 - 6);
   }
-  // Diver. The body turns toward where it swims; when still, it floats half upright.
-  const move = Math.min(1, Math.hypot(d.vx, d.vy) / 110);
-  const side = d.vx > 12 ? 1 : d.vx < -12 ? -1 : v.facing >= 0 ? 1 : -1;
-  const heading = (Math.atan2(d.vx, -d.vy) * 180) / Math.PI;
-  const want = d.y < 40 && d.vy < 20 ? side * (10 + 50 * Math.min(1, Math.abs(d.vx) / 110)) : move > 0.15 ? heading : side * 18;
-  v.facing = glide(v.facing, side, 9, dt);
-  v.tilt += (((want - v.tilt + 540) % 360) - 180) * (1 - Math.exp(-7 * dt)); // the short way around
-  const lean = (v.tilt * Math.PI) / 180, mid = 16 * DIVER_SCALE; // the middle of the body, not of the spine, is at (x, y)
+  const reach = d.reach && { x: d.reach.x - d.x, y: d.reach.y - d.y, ago: d.t - d.reach.t };
+  const pose = swim(v.body, {
+    t, vx: d.vx, vy: d.vy, ix: d.ix, iy: d.iy, surface: d.y < 40, air: d.air / d.maxAir, hurt: d.t - d.hurtAt, reach,
+    lamp: d.gear.light > 1, armed: d.gear.weapon > 0,
+  }, dt);
+  const lean = (pose.turn * Math.PI) / 180, mid = 16 * DIVER_SCALE; // the middle of the body, not of the spine, is at (x, y)
   ctx.save();
   ctx.translate(d.x + Math.sin(lean) * mid, d.y - Math.cos(lean) * mid + Math.sin(t * 1.4) * 3);
   ctx.scale(DIVER_SCALE, DIVER_SCALE);
-  drawDiver(ctx, v.diver, swimPose(t, move, v.tilt, v.facing));
+  drawDiver(ctx, v.diver, pose);
   ctx.restore();
 
   ctx.restore();

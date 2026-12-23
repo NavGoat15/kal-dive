@@ -6,7 +6,7 @@ import type { GearLevels, Slot } from '../data/gear.ts';
 import { HAIR_COLORS, SKINS, type Look } from '../data/looks';
 import { drawBackHair, drawFace } from './face';
 import { BONE, fill, grad, line, radial, rect, round, shape, soft, solid, stain, STEEL, wear } from './pen.ts';
-import { Atlas, put, type Box, type Ctx, type Sprite } from './sprites';
+import { Atlas, put, vivid, type Box, type Ctx, type Sprite } from './sprites';
 
 const RUBBER = '#1C262B', LEATHER = '#4A3324', BRASS = '#8A6B36', CLOTH = '#5F6766', GUN = '#4D5A60';
 const HEAD_K = 0.275; // face.ts draws a head of 100 units
@@ -338,12 +338,13 @@ export interface Pose {
   nearArm: [upper: number, fore: number]; farArm: [upper: number, fore: number];
   nearLeg: [thigh: number, shin: number, foot: number]; farLeg: [thigh: number, shin: number, foot: number];
   hand: number; weapon: number;
-  hair: number; bag: number; // how far loose things swing
+  hair: number; bag: number; strap: number; // how far loose things swing
   breath: number; // chest size, around 1
   blink: boolean;
 }
 
 const RAD = Math.PI / 180;
+const CORD_DARK = vivid('#0E1416'), CORD_LIGHT = vivid('#6E7B80', 0.8);
 const P = { x: 0, y: 0 };
 
 /** Draws the diver around (0, 0) = the middle of the spine. */
@@ -410,6 +411,25 @@ export function drawDiver(ctx: Ctx, d: DiverParts, p: Pose) {
     ctx.globalAlpha = Math.min(1, (wide - 0.3) / 0.32);
     place(p.blink ? d.blink : d.head, P.x, P.y, c - p.head, 0.6 + 0.4 * wide);
     ctx.globalAlpha = 1;
+  }
+
+  // Loose air hose from the bottle over the shoulder to the mouth, and a strap end at the hip
+  const cord = (x0: number, y0: number, x1: number, y1: number, x2: number, y2: number, width: number, color: string) => {
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(x1, y1, x2, y2);
+    ctx.lineCap = 'round'; ctx.lineWidth = width; ctx.strokeStyle = color; ctx.stroke();
+  };
+  if (d.bottle && wide > 0.45) {
+    const swing = p.strap * 0.16;
+    from(0, 0, -20, -52, -c); const hx = P.x, hy = P.y;
+    from(neckX, neckY, 13, -8, p.head - c); const mx = P.x, my = P.y;
+    from(0, 0, 2 + swing, -58 + swing, -c);
+    cord(hx, hy, P.x, P.y + 14, mx, my, 3.4, CORD_DARK); cord(hx, hy, P.x, P.y + 13.4, mx, my, 1.1, CORD_LIGHT);
+  }
+  if (d.bag) {
+    from(0, 0, -11, 9, -h); const sx = P.x, sy = P.y;
+    const a = p.strap * RAD * 1.1, b = p.strap * RAD * 1.9;
+    const mx = sx - (3 + Math.sin(a) * 10) * f, my = sy + Math.cos(a) * 10;
+    cord(sx, sy, mx, my, mx - Math.sin(b) * 9 * f, my + Math.cos(b) * 9, 2.6, CORD_DARK);
   }
 
   // Near arm on top, holding the weapon

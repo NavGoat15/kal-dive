@@ -15,6 +15,8 @@ The user is new to coding: explain in plain words, stop after each stage and wai
 Safe point before it: git tag `backup-before-drowned-steel`.
 - **Part 1, new look (live):** palette constants in `art/pen.ts`; realistic diver, faces, gear, loot, storm Home, murky zone 1. Rust orange only on the important button of a page. One-color icons, no page colors.
 - Decisions: font Barlow Condensed (free license, files in `public/`, works offline). Zone 1 is "Storm Shallows" (was Sunny), zone 2 "Dead Reef". Some loot renamed to fit (duck -> Rusted compass, spoon -> Silver dagger, ...); ids and prices did not change, so saves are safe. Skin, hair and eye colors became natural tones with the same ids. The diver is about 20% bigger in the water and has a soft light behind them, so they stay visible in daylight. Water is dark but never black in zone 1.
+- **Part 2, swimming (live):** `art/swim.ts` keeps the body's memory (`Motion`) and gives a `Pose`; `art/diver.ts` draws it. States: swim, glide, float, reach for items, hurt, low air. Left/right turns roll through the back view.
+- Decisions: thumb response was made a little quicker (6 instead of 5) and letting go now glides about 3 times longer (1.9). With a lamp the front arm holds it ahead; with empty hands the arms pull. A diver holding both spear and lamp shows low air by gasping only.
 - Old saves are tested by hand-made saves from both earlier versions.
 
 ## Speed rules (keep these in every stage)
