@@ -25,6 +25,7 @@ export const MOUTHS = ['smile', 'grin', 'calm', 'full'] as const;
 export const BODIES = ['guy', 'girl'] as const;
 
 export interface Look {
+  tint?: number; // suit color earned with quests, 0 = normal
   name: string;
   body: (typeof BODIES)[number];
   skin: keyof typeof SKINS;

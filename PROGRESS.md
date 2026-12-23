@@ -1,7 +1,7 @@
 # Kal Dive: progress
 
 Phone game that runs as a website: https://navgoat15.github.io/kal-dive/ (user's choice: added to the phone's home screen, NOT Expo Go). Built with Expo SDK 58, React Native for web, TypeScript, Skia. The full design is the user's original brief; stages below follow it.
-The user is new to coding: explain in plain words, stop after each stage and wait for "continue".
+The user is new to coding: explain in plain words, and finish work without checking in (their request on 2026-12-23).
 
 ## Done
 - **Stage 1, playable core:** zone 1, joystick, air, health, loot, chests, coins, bag, surfacing, rescue (lose half the bag), results, saving, 10 m checkpoint, Home, Market (sell + shop), Diver page, vibration and reset in Settings.
@@ -30,26 +30,23 @@ Safe point before it: git tag `backup-before-full-game`.
 - **Wider sea and view (live):** `VIEW_WIDTH` 600 (was 400), sea 2000 wide at the top and 5000 at the bottom (`HALF` in `data/zones.ts`). Cliffs and rocks are a small set of pictures used again and again. Swimming is 190 instead of 150 units/s, so it feels the same on the wider screen.
 - **Simpler shop (live):** each box does ONE job (`JOB` in `data/gear.ts`), one number per item. Item 1 of a level has no downside, item 2 is stronger but costs a little of one other thing. "Buy next" on top gives one suggestion (`nextBuy`). The old side effects (reach, chest speed) are gone.
 
+- **Everything else (live):** all six zones to 2,000 m (`data/zones.ts`), 24 creatures with 6 bosses (`data/foes.ts`, `game/foes.ts`, `art/creatures.ts`), one cave maze per zone (`game/cave.ts`, `art/places.ts`), darkness and light, pressure below the suit's safe depth, supplies, gear levels 3-6 (`art/deepgear.ts`), 30 story + 24 side quests, daily missions, medals (`data/quests.ts`, `game/quests.ts`), levels and skills, collection book, suit colors, Map, offers and daily deal, sounds and music made in code (`ui/sound.ts`), opening, celebration screens and the ending (`ui/Celebrate.tsx`), left-handed and bigger text.
+- Decisions: suits 4, 5 and 6 can only be bought after beating the boss of an earlier depth (`TROPHY_ZONE`). Quests from the first version start counting from now for old players, except dives, depth and coins. Income per zone is tested by `tests/balance.test.ts` (4 to 20 dives per zone). The guideline reel is bought once. A chosen offer price sells by chance during the next dive.
+- The pictures of a dive are prepared on Home: fast behind the opening logo, then slowly. Pressing DIVE too early shows "Going down".
+- `ui/gallery.ts` (test builds with `EXPO_PUBLIC_TEST=1` only) draws all art on sheets: `gallery.foes()`, `.gear(3)`, `.places()`, `.loot()`, `.divers(false)`.
+
 ## Speed rules (keep these in every stage)
 - New art: add it to `makeCommon` (same in every dive) or `newView` (this dive only), never draw shapes with Skia per frame. Use `paint` for big simple pieces, `bake` for detailed ones.
 - No full-screen live color fills (`fillRect`) and no CSS transition on the bars during a dive: each caused a freeze of 0.1 to 0.3 s. Anything new must also appear in `warmUp`.
 - Text and bars change only through `shownNow` in `ui/DiveScreen.tsx`. Movement must use `dt` (`glide`, `step`).
 
-## Next
-- **Stage 2, danger:** weapons and attack button, zone 1-2 creatures, Giant King Crab and Titan Moray, zone 2 (raise `BUILT_ZONES`), pressure damage below the suit's safe depth, warning before diving from a too-deep checkpoint, supplies.
-- Then stage 3 caves + Map, 4 quests + levels, 5 zones 3-4, 6 zones 5-6, 7 full app, 8 polish and full balance test.
-
-## Left for later on purpose
-- Weapon, gloves and light can be bought and worn, but do nothing until creatures and dark places exist. Suit health only matters for drowning so far.
-- Computer level 3+ effects, gear level 3+ art, other sounds and a mute switch (stage 8), left-handed controls (needs the attack button), suit colors and other cosmetics (stage 7).
-- Quests will add about 20% income: check the zone 1 balance again in stage 4.
-- `BUILT_ZONES`, `COIN_VALUE`, `ZONE_INCOME[0]`, `CHEST_COINS` and the loot zone in `game/dive.ts` assume zone 1 only; so does the home arrow in `ui/DiveScreen.tsx`.
-
-- The "!" for Quests and Map is not wired yet: set it in `marks` in `App.tsx` when those pages are built.
+## Not checked
+- Never tried on a real phone or by ear: sounds and music were only checked for errors.
+- The balance numbers come from simulated players, not from people.
 
 ## Where things are
 - `data/` all balance numbers. `game/dive.ts` dive rules, `game/save.ts` money and saving (both plain code, tested). `art/` all drawings. `ui/` pages.
-- `npm test` runs rules and the zone 1 balance test. `npm run check` finds type errors.
+- `npm test` runs the rules, cave, creature, quest and balance tests. `npm run check` finds type errors.
 - **Publish:** `npm run build` makes the website in `docs/`, then commit and push `main`. GitHub Pages serves `docs/`. Never edit `docs/` by hand.
 - Try it on the computer first: `npx expo start --web`. That mode has no offline support; the built site does (service worker made by `tools/build-web.mjs`).
 - Image sets must be given back with `atlas.free()`, because phones do not free drawing memory quickly by themselves.

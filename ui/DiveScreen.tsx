@@ -9,27 +9,41 @@ import { itemOf, RARITY, type GearPiece } from '../data/gear';
 import type { Look } from '../data/looks';
 import { LOOT_BY_ID, LOOT_RARITY } from '../data/loot';
 import { VIEW_WIDTH } from '../data/tuning';
-import { depthAt, ZONES } from '../data/zones';
-import { BUILT_BOTTOM, makeDive, rescue, ROPE_X, step, type Dive, type DiveEvent } from '../game/dive';
+import { BOSS, FOE } from '../data/foes';
+import { DRAWINGS } from '../data/quests';
+import { SUPPLIES } from '../data/supplies';
+import { darkAt, ZONES } from '../data/zones';
+import { CAVES, depthOf, makeDive, rescue, step, useKit as spendKit, wayHome, type Dive, type DiveEvent } from '../game/dive';
+import { perksOf, storyNow } from '../game/quests';
 import { ownedGear, type Save } from '../game/save';
-import { Animated2D, Button, C, Coins, GearIcon, Icon, Sheet, sharpness, T } from './kit';
+import { Animated2D, Button, C, Coins, GearIcon, Icon, Sheet, sharpness, SupplyIcon, T } from './kit';
 import { Settings } from './Settings';
+import { setMood, sfx, sleepSound, wakeSound, type Sfx } from './sound';
 
 const STICK = 56; // how far the joystick moves
 
 /** Image sharpness of the dive: at most 2 pixels per point. */
 export const diveRes = (width: number) => (width / VIEW_WIDTH) * sharpness(2);
 
-interface Toast { text: string; color: string; big?: boolean; gear?: GearPiece }
+interface Toast { text: string; color: string; big?: boolean; long?: boolean; gear?: GearPiece }
 
-function eventToast(e: DiveEvent): Toast | null {
+function eventToast(e: DiveEvent, d?: Dive): Toast | null {
   switch (e.type) {
     case 'loot': {
       const l = LOOT_BY_ID[e.id];
       return { text: `${e.first ? 'New: ' : ''}${l.name}  +${l.value}`, color: LOOT_RARITY[l.rarity].color };
     }
     case 'gear': return { text: itemOf(e.piece).name, color: RARITY[e.piece.level].color, big: true, gear: e.piece };
-    case 'treasure': return { text: `Sealed treasure  +${e.amount} coins`, color: C.gold, big: true };
+    case 'treasure': return { text: `Treasure  +${e.amount} coins`, color: C.gold, big: true };
+    case 'pressure': return { text: 'Too deep! Swim up', color: C.red, big: true };
+    case 'turnBack': return { text: 'Turn back now: just enough air to get out', color: C.gold, big: true };
+    case 'trophy': return { text: `${BOSS[e.zone].name} beaten  +${e.amount}`, color: C.gold, big: true };
+    case 'cave': return { text: CAVES[e.zone].name, color: C.ink, big: true };
+    case 'opened': return { text: { rock: 'The wall breaks', lock: 'The lock opens', switch: 'A heavy door opens' }[e.what], color: C.gold };
+    case 'prop': return e.kind === 'pocket' ? { text: 'Air pocket: your air is full again', color: '#8FC4CC' } : e.kind === 'key' ? { text: 'You found a key. Find the locked door', color: C.gold }
+      : e.kind === 'switch' ? { text: 'Something moves behind the walls', color: C.gold } : e.kind === 'drawing' ? { text: DRAWINGS[d?.cave?.zone ?? 0], color: '#D88A4A', long: true } : null;
+    case 'photo': return { text: `Photo taken: ${{ turtle: 'Old Turtle', dolphin: 'Dolphin', whale: 'Gray Whale' }[e.id]}`, color: '#8FC4CC' };
+    case 'supply': return e.id === 'lift' ? null : { text: SUPPLIES[e.id].name, color: C.good };
     case 'bagFull': return { text: 'Your bag is full. Swim home', color: C.gold };
     case 'lowAir': return { text: 'Air is running low', color: C.red };
     case 'noAir': return { text: 'Out of air! Get to the surface', color: C.red };
@@ -53,12 +67,12 @@ const Messages = memo(function Messages({ show, first }: { show: RefObject<(t: T
   useEffect(() => {
     show.current = (t) => {
       const now = performance.now();
-      if (!t.big && now < bigUntil.current) return; // picking up a shell must not hide a big reward
-      bigUntil.current = t.big ? now + 1800 : 0;
+      if (!t.big && !t.long && now < bigUntil.current) return; // picking up a shell must not hide a big reward
+      bigUntil.current = t.long ? now + 5000 : t.big ? now + 1800 : 0;
       setToast(t);
       setOn(true);
       clearTimeout(timer.current);
-      timer.current = setTimeout(() => setOn(false), t.big ? 2600 : 1500);
+      timer.current = setTimeout(() => setOn(false), t.long ? 6000 : t.big ? 2600 : 1500);
     };
     return () => clearTimeout(timer.current);
   }, [show]);
@@ -94,22 +108,24 @@ const CoinChip = memo(function CoinChip({ n }: { n: number }) {
 });
 
 /** Everything on screen that depends on the dive. Compared field by field, and only redrawn when one changed. */
-interface Shown { hp: number; hpPart: number; air: number; airPart: number; depth: string; angle: number | null; bag: number; coins: number; zone: string; home: boolean; below: boolean; hint: string }
+interface Shown { hp: number; hpPart: number; air: number; airPart: number; depth: string; deep: boolean; angle: number | null; bag: number; coins: number; zone: string; home: boolean; hint: string; kit: number; boss: string; bossPart: number; key: boolean; busy: string }
 
 function shownNow(d: Dive, save: Save): Shown {
-  const depth = depthAt(d.y);
+  const depth = depthOf(d);
   const full = d.bag.length >= d.bagMax;
   let angle: number | null = null;
-  if (save.gear.computer > 1) {
-    // Level 2 computer: arrow toward the nearest way home (surface or an unlocked checkpoint)
-    const homeY = d.unlocked.includes(10) && BUILT_BOTTOM - d.y < d.y ? BUILT_BOTTOM : 0;
-    angle = Math.round((Math.atan2(homeY === 0 ? 0 : ROPE_X - d.x, d.y - homeY) * 180) / Math.PI / 10) * 10;
+  if (save.gear.computer > 1) { // arrow toward the nearest way home, or out of the cave
+    const to = wayHome(d);
+    angle = Math.round((Math.atan2(to.x - d.x, d.y - to.y) * 180) / Math.PI / 10) * 10;
   }
   return {
     hp: Math.ceil(d.hp), hpPart: Math.ceil((d.hp / d.maxHp) * 200) / 2, air: Math.ceil(d.air), airPart: Math.ceil((d.air / d.maxAir) * 200) / 2, angle, bag: d.bag.length, coins: save.coins + d.coins,
     depth: save.gear.computer > 0 ? `${depth.toFixed(1)} m` : `about ${Math.round(depth)} m`,
-    zone: d.t < 3 && d.zone >= 0 ? ZONES[d.zone].name : '',
-    home: d.canGoHome, below: d.y > BUILT_BOTTOM + 60,
+    deep: d.pressed > 0, kit: d.kitLeft, key: d.key,
+    boss: d.boss ? FOE[d.boss.kind].name : '', bossPart: d.boss ? Math.ceil((d.boss.hp / d.boss.maxHp) * 100) : 0,
+    busy: d.repel > 0 ? `Repellent ${Math.ceil(d.repel)} s` : d.flare > 0 ? `Flare ${Math.ceil(d.flare)} s` : '',
+    zone: !d.cave && d.zone >= 0 && d.t - (zoneSince.get(d) ?? 0) < 3 ? ZONES[d.zone].name : '',
+    home: d.canGoHome,
     hint: save.dives > 0 || d.canGoHome ? ''
       : d.t < 6 && !d.left ? 'Hold and drag anywhere to swim'
         : full ? 'Your bag is full. Swim back up to the surface'
@@ -118,7 +134,11 @@ function shownNow(d: Dive, save: Save): Shown {
   };
 }
 
+/** When the diver came into the zone they are in, for showing its name. */
+const zoneSince = new WeakMap<Dive, number>();
+
 const Hud = memo(function Hud({ dive, save, update, onPause, onHome }: { dive: Dive; save: Save; update: RefObject<() => void>; onPause: () => void; onHome: () => void }) {
+  const quest = storyNow(save);
   const inset = useSafeAreaInsets();
   const [now, setNow] = useState(() => shownNow(dive, save));
   useEffect(() => {
@@ -140,22 +160,26 @@ const Hud = memo(function Hud({ dive, save, update, onPause, onHome }: { dive: D
       </View>
       <View pointerEvents="none" style={[s.info, { top: inset.top + 82 }]}>
         <View style={s.chip}>
-          <T bold size={17} color={C.ink}>{now.depth}</T>
+          <T bold size={17} color={now.deep ? C.red : C.ink}>{now.depth}</T>
           {now.angle !== null && <View style={{ transform: [{ rotate: `${now.angle}deg` }] }}><Icon name="arrow" size={20} color={C.gold} /></View>}
         </View>
         <BagChip n={now.bag} max={dive.bagMax} />
         <CoinChip n={now.coins} />
+        {now.key && <View style={s.chip}><T bold size={15} color={C.gold}>Key</T></View>}
+        {now.busy !== '' && <View style={s.chip}><T bold size={15} color={C.good}>{now.busy}</T></View>}
       </View>
-      <View pointerEvents="none" style={[s.middle, { top: inset.top + 236 }]}>
+      {quest && now.boss === '' && <View pointerEvents="none" style={[s.quest, { top: inset.top + 121 }]}><T size={13} bold color="#E9C48C" lines={1}>{quest.goal}</T></View>}
+      {now.boss !== '' && (
+        <View pointerEvents="none" style={[s.boss, { top: inset.top + 122 }]}>
+          <T bold caps size={14} color="#F0B0A0">{now.boss}</T>
+          <View style={[s.bar, { flexGrow: 0, flexShrink: 0, flexBasis: 11, alignSelf: 'stretch' }]}><View style={[s.barFill, { backgroundColor: '#C2503A', width: `${now.bossPart}%` }]} /></View>
+        </View>
+      )}
+      <View pointerEvents="none" style={[s.middle, { top: inset.top + 250 }]}>
         <View style={fade(now.zone !== '', 800)}><T bold caps size={30} color={C.ink} style={s.zone}>{ZONES[Math.max(0, dive.zone)].name}</T></View>
-        {now.below && (
-          <View style={{ alignItems: 'center' }}>
-            <T bold size={28} color={C.ink} style={s.zone}>Dead Reef</T>
-            <T bold size={18} color={C.soft} style={s.zone}>Not open yet. The current drives you back.</T>
-          </View>
-        )}
       </View>
-      <View pointerEvents="box-none" style={[s.bottom, { bottom: inset.bottom + 26 }]}>
+      <Fight dive={dive} left={now.kit} lefty={save.lefty} bottom={inset.bottom} />
+      <View pointerEvents="box-none" style={[s.bottom, save.lefty ? { left: 132, right: 14 } : { left: 14, right: 132 }, { bottom: inset.bottom + 26 }]}>
         {now.hint !== '' && <View pointerEvents="none" style={s.hint}><T bold color={C.ink} style={{ textAlign: 'center' }}>{now.hint}</T></View>}
         {now.home && <Button kind="main" size={20} title="Go home" style={s.home} onPress={onHome} />}
       </View>
@@ -163,11 +187,39 @@ const Hud = memo(function Hud({ dive, save, update, onPause, onHome }: { dive: D
   );
 });
 
+/** The round attack button and, over it, the small button for the supply taken along. */
+const Fight = memo(function Fight({ dive, left, lefty, bottom }: { dive: Dive; left: number; lefty: boolean; bottom: number }) {
+  const [down, setDown] = useState(false);
+  // Real finger events, because the other thumb is on the joystick at the same time
+  const press = (on: boolean) => { dive.fire = on; setDown(on); if (on) wakeSound(); };
+  const edge = lefty ? { left: 18 } : { right: 18 };
+  return (
+    <>
+      <View accessible accessibilityRole="button" accessibilityLabel="Attack" onPointerDown={() => press(true)} onPointerUp={() => press(false)} onPointerCancel={() => press(false)} onPointerLeave={() => press(false)}
+        style={[s.attack, edge, { bottom: bottom + 34, backgroundColor: down ? '#D8703C' : '#B5532AE6', transform: [{ scale: down ? 0.94 : 1 }] }, HANDS_OFF]}>
+        <Icon name="attack" size={50} color="#FFF6EA" />
+      </View>
+      {dive.kit && (
+        <View accessible accessibilityRole="button" accessibilityLabel={`Use ${SUPPLIES[dive.kit].name}, ${left} left`} onPointerDown={() => spendKit(dive)} style={[s.kit, edge, { bottom: bottom + 142, opacity: left > 0 ? 1 : 0.35 }, HANDS_OFF]}>
+          <SupplyIcon id={dive.kit} size={42} />
+          <View style={s.kitCount}><T bold size={12} color={C.page}>{left}</T></View>
+        </View>
+      )}
+    </>
+  );
+});
+const HANDS_OFF = { touchAction: 'none', userSelect: 'none', cursor: 'pointer' } as unknown as ViewStyle;
+
+const EVENT_SOUND: Partial<Record<DiveEvent['type'], Sfx>> = {
+  loot: 'loot', coin: 'coin', gear: 'chest', treasure: 'chest', hurt: 'hurt', noAir: 'alarm', lowAir: 'alarm', pressure: 'alarm', turnBack: 'alarm', swing: 'swing', hit: 'hit', strike: 'strike', kill: 'kill', boss: 'boss',
+  trophy: 'win', cave: 'cave', outside: 'cave', opened: 'chest', prop: 'bubble', photo: 'coin', supply: 'bubble', checkpoint: 'win',
+};
+
 export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: Look; setSave: (s: Save) => void; onEnd: (d: Dive) => void }) {
   const inset = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   // Everything heavy happens here, before the dive clock starts
-  const [dive] = useState(() => makeDive(save.gear, save.startFrom, save.checkpoints, save.found, Math.random, ownedGear(save)));
+  const [dive] = useState(() => makeDive(save.gear, save.startFrom, save.checkpoints, save.found, Math.random, ownedGear(save), { perks: perksOf(save), kit: save.kit, kitLeft: save.kit ? save.supplies[save.kit] ?? 0 : 0, reel: save.reel }));
   const [view] = useState(() => newView(dive, look, diveRes(width)));
   useEffect(() => () => freeView(view), [view]);
   if (process.env.EXPO_PUBLIC_TEST) (globalThis as { dive?: Dive }).dive = dive; // speed tests only, not in the published game
@@ -180,6 +232,8 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
   const showToast = useRef<(t: Toast) => void>(() => {});
   const updateHud = useRef<() => void>(() => {});
   const hudClock = useRef(0);
+  const mood = useRef(0);
+  useEffect(() => () => setMood(0), []);
   const warm = useRef({ frames: 0, calm: 0 });
   const ended = useRef(false);
   const vibrate = save.vibration;
@@ -202,16 +256,23 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
     step(dive, stick.current.x, stick.current.y, dt);
     if (dive.events.length > 0) {
       for (const e of dive.events) {
-        const next = eventToast(e);
+        const next = eventToast(e, dive), noise = EVENT_SOUND[e.type];
+        if (noise) sfx(noise);
+        if (e.type === 'zone') zoneSince.set(dive, dive.t);
         if (next) showToast.current(next);
-        if (e.type === 'hurt' || e.type === 'lowAir') buzz('hurt');
-        else if (e.type === 'checkpoint' || e.type === 'gear' || e.type === 'treasure') buzz('win');
+        if (e.type === 'hurt' || e.type === 'lowAir' || e.type === 'pressure') buzz('hurt');
+        else if (e.type === 'checkpoint' || e.type === 'gear' || e.type === 'treasure' || e.type === 'trophy') buzz('win');
         else if (e.type === 'loot' || e.type === 'coin') buzz('tap');
       }
       dive.events.length = 0;
     }
     hudClock.current += dt;
-    if (hudClock.current > 0.1) { hudClock.current = 0; updateHud.current(); }
+    if (hudClock.current > 0.1) {
+      hudClock.current = 0;
+      updateHud.current();
+      const m = dive.boss ? 1 : dive.cave ? 0.75 : 0.15 + 0.6 * darkAt(dive.y); // the deeper, the darker the music
+      if (Math.abs(m - mood.current) > 0.05) setMood((mood.current = m));
+    }
     if (dive.over) end();
   };
   const goHome = useRef(() => {});
@@ -222,7 +283,7 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
   // Pause when the phone's back button is used or the app goes to the background
   useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => { setPaused((p) => (p ? null : 'menu')); return true; });
-    const app = AppState.addEventListener('change', (state) => { if (state !== 'active') setPaused((p) => p ?? 'menu'); });
+    const app = AppState.addEventListener('change', (state) => { sleepSound(state !== 'active'); if (state !== 'active') setPaused((p) => p ?? 'menu'); });
     return () => { back.remove(); app.remove(); };
   }, []);
 
@@ -247,7 +308,7 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
   const knobStyle = useAnimatedStyle(() => ({ transform: [{ translateX: knobX.value }, { translateY: knobY.value }] }));
 
   return (
-    <View style={{ flex: 1, backgroundColor: '#25505A' }}>
+    <View style={{ flex: 1, backgroundColor: '#0A1A22' }}>
       <GestureDetector gesture={pan}>
         <View style={StyleSheet.absoluteFill} collapsable={false}>
           <Animated2D width={width} height={height} sharp={sharpness(2)} opaque draw={(ctx, dt) => {
@@ -267,7 +328,7 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
       </GestureDetector>
 
       <Hud dive={dive} save={save} update={updateHud} onPause={pause} onHome={home} />
-      <View pointerEvents="none" style={[s.middle, { top: inset.top + 136 }]}><Messages show={showToast} first={reward} /></View>
+      <View pointerEvents="none" style={[s.middle, { top: inset.top + 162 }]}><Messages show={showToast} first={reward} /></View>
       {/* The reward picture is made now, unseen, so opening the chest does not have to wait for it */}
       {reward.gear && <View pointerEvents="none" style={{ position: 'absolute', opacity: 0 }}><GearIcon {...reward.gear} size={64} /></View>}
 
@@ -297,9 +358,14 @@ const s = StyleSheet.create({
   middle: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
   toast: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#0A1218EE', borderRadius: 4, borderWidth: 1.5, paddingHorizontal: 16, paddingVertical: 8 },
   zone: { textAlign: 'center', letterSpacing: 4, textShadowColor: '#04080B', textShadowRadius: 8, textShadowOffset: { width: 0, height: 1 } },
-  bottom: { position: 'absolute', left: 24, right: 24, alignItems: 'center' },
+  bottom: { position: 'absolute', alignItems: 'center' },
+  quest: { position: 'absolute', left: 10, maxWidth: 290, backgroundColor: '#0A1218A0', borderRadius: 3, paddingHorizontal: 9, paddingVertical: 2 },
+  boss: { position: 'absolute', left: 24, right: 24, alignItems: 'center', gap: 3 },
+  attack: { position: 'absolute', width: 96, height: 96, borderRadius: 48, borderWidth: 2, borderColor: '#E9A27A', alignItems: 'center', justifyContent: 'center' },
+  kit: { position: 'absolute', width: 60, height: 60, marginHorizontal: 18, borderRadius: 30, borderWidth: 1.5, borderColor: '#6E7B80', backgroundColor: glass, alignItems: 'center', justifyContent: 'center' },
+  kitCount: { position: 'absolute', right: -3, bottom: -3, minWidth: 21, height: 21, borderRadius: 11, backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center' },
   hint: { backgroundColor: '#0A1218DD', borderRadius: 4, borderWidth: 1, borderColor: edge, paddingHorizontal: 16, paddingVertical: 10 },
-  home: { minWidth: 200, minHeight: 60 },
+  home: { minWidth: 170, minHeight: 60 },
   stickBase: { position: 'absolute', left: 0, top: 0, width: 124, height: 124, borderRadius: 62, backgroundColor: '#0A121840', borderWidth: 1.5, borderColor: '#D8D3C480', alignItems: 'center', justifyContent: 'center' },
   stickKnob: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#D8D3C4B0', borderWidth: 1, borderColor: '#0A1218' },
 });

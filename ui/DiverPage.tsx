@@ -4,11 +4,78 @@ import { drawDiver } from '../art/diver';
 import { standPose } from '../art/swim';
 import { GEAR, itemOf, JOB, RARITY, SLOTS, STATS, statsOf, statText, wear, wornPiece, type Slot, type Stat } from '../data/gear';
 import type { Look } from '../data/looks';
-import { equip, hasFresh, seen, type Save } from '../game/save';
-import { Animated2D, Button, C, Card, Coins, GearIcon, Mark, Sheet, sharpness, T, useDiver } from './kit';
+import { FOES } from '../data/foes';
+import { LOOT_RARITY } from '../data/loot';
+import { SKILL_MAX, SKILLS, type Skill } from '../data/quests';
+import { SUPPLIES, type Supply } from '../data/supplies';
+import { ZONES } from '../data/zones';
+import { claimCollection, collectionCoins, collectionMark, collectionReady, learn, levelOf, pointsLeft, tintsOpen, zoneFound, zoneLoot } from '../game/quests';
+import { equip, hasFresh, seen, toEquip, type Save } from '../game/save';
+import { Animated2D, Button, C, Card, Coins, FoeIcon, GearIcon, ItemIcon, Mark, Meter, Sheet, sharpness, SupplyIcon, T, Tabs, useDiver } from './kit';
+import { sfx } from './sound';
 import { Compare } from './Shop';
 
-export function DiverPage({ save, look, setSave }: { save: Save; look: Look; setSave: (s: Save) => void }) {
+type Props = { save: Save; look: Look; setSave: (s: Save) => void };
+export function DiverPage(props: Props) {
+  const { save } = props;
+  const [tab, setTab] = useState<'Gear' | 'Skills' | 'Finds'>('Gear');
+  return (
+    <View style={{ flex: 1 }}>
+      <Tabs names={['Gear', 'Skills', 'Finds'] as const} now={tab} marks={{ Gear: toEquip(save), Skills: pointsLeft(save) > 0, Finds: collectionMark(save) }} onPick={setTab} />
+      {tab === 'Gear' ? <Gear {...props} /> : tab === 'Skills' ? <SkillList {...props} /> : <Finds {...props} />}
+    </View>
+  );
+}
+
+function SkillList({ save, setSave }: Props) {
+  const { level, have, need } = levelOf(save.xp), points = pointsLeft(save);
+  return (
+    <ScrollView contentContainerStyle={{ padding: 18, gap: 12 }}>
+      <Card style={{ gap: 7 }}>
+        <View style={s.line}><T bold size={22}>Level {level}</T><T bold color={points > 0 ? C.gold : C.soft}>{points === 1 ? '1 point to spend' : `${points} points to spend`}</T></View>
+        <Meter part={have / need} color="#5E9AA6" />
+        <T size={13.5} color={C.soft}>{have.toLocaleString('en-US')} of {need.toLocaleString('en-US')} XP. Every level gives 3 health and one skill point.</T>
+      </Card>
+      {(Object.keys(SKILLS) as Skill[]).map((k) => {
+        const n = save.skills[k] ?? 0;
+        return (
+          <Card key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <View style={{ flex: 1, gap: 5 }}>
+              <T bold size={17}>{SKILLS[k].name}</T><T size={14} color={C.good}>{SKILLS[k].does} for each point</T>
+              <View accessibilityLabel={`${n} of ${SKILL_MAX}`} style={{ flexDirection: 'row', gap: 3 }}>{Array.from({ length: SKILL_MAX }, (_, i) => <View key={i} style={{ flex: 1, height: 7, backgroundColor: i < n ? C.gold : '#04080B', borderWidth: 1, borderColor: '#4A5D66' }} />)}</View>
+            </View>
+            <Button title="+1" kind={points > 0 && n < SKILL_MAX ? 'main' : 'quiet'} disabled={points < 1 || n >= SKILL_MAX} onPress={() => { sfx('coin'); setSave(learn(save, k)); }} />
+          </Card>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+/** The collection book: all loot and creatures by depth. */
+function Finds({ save, setSave }: Props) {
+  return (
+    <ScrollView contentContainerStyle={{ padding: 18, gap: 14 }}>
+      {ZONES.map((z, i) => {
+        const items = zoneLoot(i), n = zoneFound(save, i);
+        return (
+          <Card key={z.name} style={[{ gap: 9 }, collectionReady(save, i) && { borderColor: C.main }]}>
+            <View style={s.line}><T bold size={17}>{z.name}</T><T bold color={n === items.length ? C.good : C.soft}>{n} of {items.length}</T></View>
+            <View style={s.grid}>
+              {items.map((l) => { const got = save.found.includes(l.id); return <View key={l.id} accessibilityLabel={got ? l.name : 'Not found yet'} style={[s.find, { borderColor: got ? LOOT_RARITY[l.rarity].color : C.line }]}>{got ? <ItemIcon id={l.id} size={42} /> : <T bold size={20} color="#4A5D66">?</T>}</View>; })}
+            </View>
+            <View style={s.grid}>{FOES.filter((f) => f.zone === i).map((f) => { const won = (save.tally[`kill:${f.id}`] ?? 0) > 0; return <View key={f.id} accessibilityLabel={won ? f.name : 'Unknown creature'} style={s.find}><FoeIcon id={f.id} size={44} dark={!won} /></View>; })}</View>
+            {collectionReady(save, i) ? <Button kind="main" title={`Take ${collectionCoins(i).toLocaleString('en-US')} coins`} onPress={() => { sfx('win'); setSave(claimCollection(save, i)); }} />
+              : !save.claimed.includes(`c${i}`) && <View style={s.line}><T size={13.5} color={C.soft}>Find all nine things</T><Coins n={collectionCoins(i)} size={14} /></View>}
+          </Card>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+const TINT_COLOR = ['#5A7480', '#4F7A62', '#8E4A48', '#3E6A96', '#8E8258', '#6E4E92', '#2A3034'];
+function Gear({ save, look, setSave }: Props) {
   const { width } = useWindowDimensions();
   const [open, setOpen] = useState<Slot | null>(null);
   const time = useRef(0);
@@ -44,6 +111,29 @@ export function DiverPage({ save, look, setSave }: { save: Save; look: Look; set
         }} />
         {column(SLOTS.slice(5))}
       </View>
+      <Card style={{ gap: 8 }}>
+        <T bold caps size={17}>Take along</T>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          {(Object.keys(SUPPLIES) as Supply[]).map((id) => {
+            const n = save.supplies[id] ?? 0, on = save.kit === id && n > 0;
+            return (
+              <Pressable key={id} accessibilityRole="button" accessibilityLabel={`${SUPPLIES[id].name}, ${n}`} accessibilityState={{ selected: on }} disabled={n < 1} onPress={() => setSave({ ...save, kit: on ? null : id })} style={[s.slot, { width: 58, height: 58, opacity: n > 0 ? 1 : 0.4, borderColor: on ? C.main : C.line, borderWidth: on ? 2.5 : 1.5 }]}>
+                <SupplyIcon id={id} size={42} /><T bold size={12} style={{ position: 'absolute', right: 4, bottom: 0 }}>{n}</T>
+              </Pressable>
+            );
+          })}
+        </View>
+        <T size={13.5} color={C.soft}>{save.kit && save.supplies[save.kit] ? `${SUPPLIES[save.kit].name}: ${SUPPLIES[save.kit].does.toLowerCase()}` : 'Supplies are sold in the Market.'}</T>
+      </Card>
+      {tintsOpen(save).length > 0 && (
+        <Card style={{ gap: 8 }}>
+          <T bold caps size={17}>Suit color</T>
+          <View style={{ flexDirection: 'row', gap: 9 }}>
+            {[0, ...tintsOpen(save)].map((n) => <Pressable key={n} accessibilityRole="button" accessibilityLabel={`Suit color ${n}`} onPress={() => setSave({ ...save, look: { ...look, tint: n } })} style={{ width: 42, height: 42, borderRadius: 4, backgroundColor: TINT_COLOR[n], borderWidth: 2.5, borderColor: (look.tint ?? 0) === n ? C.ink : '#0A1218' }} />)}
+          </View>
+          <T size={13.5} color={C.soft}>Finish all side quests of a depth to earn its color.</T>
+        </Card>
+      )}
       <Card>
         <T bold caps size={17} style={{ marginBottom: 6 }}>Total stats</T>
         {(Object.keys(STATS) as Stat[]).map((k) => (
@@ -89,6 +179,8 @@ export function DiverPage({ save, look, setSave }: { save: Save; look: Look; set
 
 const s = StyleSheet.create({
   stage: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', alignSelf: 'center', width: '100%', maxWidth: 424 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  find: { width: 52, height: 52, borderRadius: 3, borderWidth: 1, borderColor: C.line, backgroundColor: '#1B2A31', alignItems: 'center', justifyContent: 'center' },
   slot: { width: 64, height: 64, borderRadius: 4, borderWidth: 1.5, backgroundColor: '#2A3C43', alignItems: 'center', justifyContent: 'center' },
   line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 16, paddingVertical: 5 },
 });

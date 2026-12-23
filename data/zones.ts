@@ -14,8 +14,12 @@ export const ZONES = [
 
 export const CHECKPOINTS = [10, 30, 70, 120, 200, 400, 700, 1200];
 
-// Zones that are finished in this version. Water below them says "coming soon".
-export const BUILT_ZONES = 1;
+/** How dark each zone is where it starts, and at the very bottom. 0 = daylight, 1 = black. */
+export const DARK = [0, 0.04, 0.3, 0.62, 0.86, 0.95, 0.98];
+export function darkAt(y: number) {
+  const i = zoneAt(y);
+  return DARK[i] + (DARK[i + 1] - DARK[i]) * Math.max(0, Math.min(1, (y - ZONE_Y[i]) / (ZONE_Y[i + 1] - ZONE_Y[i])));
+}
 
 const SECONDS_TO_CROSS = 12.5;
 

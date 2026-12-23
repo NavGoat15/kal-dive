@@ -24,6 +24,7 @@ export interface Water {
   air: number; // share of the air left, 0 to 1
   hurt: number; // seconds since the last pain
   reach: { x: number; y: number; ago: number } | null; // thing being taken, measured from the diver
+  blow?: { x: number; y: number; ago: number } | null; // last strike with the weapon, measured from the diver
   lamp: boolean; armed: boolean; // what the far and the near hand carry
 }
 
@@ -66,6 +67,7 @@ function advance(m: Motion, w: Water, dt: number) {
   // The thumb decides the direction at once; after letting go, the glide does.
   const [dx, dy] = push > 0.1 ? [w.ix, w.iy] : [w.vx / 150, w.vy / 150];
   if (Math.abs(dx) > 0.12) m.side = dx > 0 ? 1 : -1;
+  else if (w.blow && w.blow.ago < 0.3 && Math.abs(w.blow.x) > 10) m.side = w.blow.x > 0 ? 1 : -1;
   else if (w.reach && push < 0.1 && Math.abs(w.reach.x) > 14) m.side = w.reach.x > 0 ? 1 : -1;
   const heading = Math.atan2(dx, -dy) * (180 / Math.PI);
   let goal = m.side * 14 + 5 * Math.sin(w.t * 0.8);
@@ -144,6 +146,17 @@ function pose(m: Motion, w: Water): Pose {
   far = to(far, 58, 128, pain);
   nearArm = to(nearArm, 38, 112, pain);
 
+  // A strike: the arm draws back for a moment, shoots out toward the target and comes home
+  let weapon = w.armed ? nearArm[1] * 0.5 : 0;
+  if (w.blow && w.blow.ago < 0.36) {
+    const a = (m.turn * Math.PI) / 180, bx = w.blow.x * Math.cos(a) + w.blow.y * Math.sin(a), by = -w.blow.x * Math.sin(a) + w.blow.y * Math.cos(a);
+    let aim = Math.atan2(bx * side, by) * (180 / Math.PI);
+    if (aim < -75) aim += 360;
+    const k = Math.sin(Math.min(1, w.blow.ago / 0.07) * (Math.PI / 2)) * (1 - Math.max(0, (w.blow.ago - 0.2) / 0.16));
+    nearArm = to(nearArm, aim - 6, aim + 4, k);
+    weapon = mix(weapon, aim - 180, k);
+  }
+
   return {
     turn: m.turn + pain * 7 * Math.sin(w.hurt * 46) + gasp * 1.5,
     face: Math.sin((m.roll * Math.PI) / 2),
@@ -151,7 +164,7 @@ function pose(m: Motion, w: Water): Pose {
     hips: -bend * 0.4 + 2 * e * Math.sin(m.kick) + pain * -8,
     head: -12 - 24 * e - 16 * glide + bend * 0.5 + pain * 34 - m.tired * 8 + 3 * Math.sin(t * 0.7) * rest,
     nearArm, farArm: far, nearLeg: leg(0, 18), farLeg: leg(Math.PI, 30),
-    hand: 0, weapon: w.armed ? nearArm[1] * 0.5 : 0,
+    hand: 0, weapon,
     hair: m.hair.at, bag: m.bag.at, strap: m.strap.at,
     breath: 1 + Math.sin(m.breath) * (0.012 + 0.03 * m.tired),
     blink: blink(t) || pain > 0.25,

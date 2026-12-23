@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { drawDiver, SOLE } from '../art/diver';
-import { drawDeck, drawRain, drawStorm, drawWaves, warmDive, WAVE } from '../art/ocean';
+import { drawDeck, drawLamps, drawRain, drawStorm, drawWaves, warmDive, WAVE } from '../art/ocean';
 import { standPose } from '../art/swim';
 import { Atlas, put, putAt, vivid } from '../art/sprites';
 import type { GearLevels } from '../data/gear';
@@ -23,15 +23,24 @@ export function Home({ save, look, onEditLook, setSave, onDive, onReset }: Props
   // Draw the pieces of the dive now, so pressing DIVE starts right away
   const { width } = useWindowDimensions();
   useEffect(() => {
-    const id = setInterval(() => { if (warmDive(diveRes(width))) clearInterval(id); }, 60);
-    return () => clearInterval(id);
+    let id: ReturnType<typeof setTimeout>;
+    const born = performance.now();
+    const work = () => {
+      const start = performance.now(), opening = start - born < 1300;
+      let done = false;
+      // Fast behind the opening screen, then one piece at a time with a rest, so slow phones stay smooth
+      do done = warmDive(diveRes(width)); while (!done && opening && performance.now() - start < 40);
+      if (!done) id = setTimeout(work, opening ? 5 : Math.max(50, (performance.now() - start) * 4));
+    };
+    id = setTimeout(work, 60);
+    return () => clearTimeout(id);
   }, [width]);
 
   return (
     <View style={{ flex: 1 }} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       {size.w > 0 && (
         <View style={StyleSheet.absoluteFill}>
-          <HomeScene w={size.w} h={size.h} top={inset.top} gear={save.gear} look={look} />
+          <HomeScene w={size.w} h={size.h} top={inset.top} gear={save.gear} look={look} won={save.trophies.length} />
         </View>
       )}
       <Pressable accessibilityRole="button" accessibilityLabel="Edit your diver" hitSlop={8} onPress={onEditLook} style={[s.avatar, { top: inset.top + 10 }]}>
@@ -65,7 +74,7 @@ export function Home({ save, look, onEditLook, setSave, onDive, onReset }: Props
   );
 }
 
-const HomeScene = memo(function HomeScene({ w, h, top, gear, look }: { w: number; h: number; top: number; gear: GearLevels; look: Look }) {
+const HomeScene = memo(function HomeScene({ w, h, top, gear, look, won }: { w: number; h: number; top: number; gear: GearLevels; look: Look; won: number }) {
   const time = useRef(0);
   // The diver stands above the DIVE box and is as big as the free space allows
   const feet = h - 158;
@@ -77,14 +86,15 @@ const HomeScene = memo(function HomeScene({ w, h, top, gear, look }: { w: number
     const atlas = new Atlas();
     return {
       atlas,
-      sky: atlas.bake('sky', [0, 0, w, h], 0.6, (c) => drawStorm(c, w, h, sea)),
+      sky: atlas.bake('sky', [0, 0, w, h], 0.6, (c) => drawStorm(c, w, h, sea, won / 6)),
       far: atlas.bake('far', [0, 0, w + WAVE, 90], Math.min(sharp, 2), (c) => drawWaves(c, w, 90, false)),
       near: atlas.bake('near', [0, 0, w + WAVE, 130], Math.min(sharp, 2), (c) => drawWaves(c, w, 130, true)),
       deck: atlas.bake('deck', [0, -4, w, h - feet + 6], Math.min(sharp, 1.5), (c) => drawDeck(c, w, h - feet)),
+      lamps: atlas.bake('lamps', [0, -130, w, 136], Math.min(sharp, 2), (c) => drawLamps(c, w, won)),
       rain: atlas.bake('rain', [0, 0, 200, 200], sharp, drawRain),
       shadow: atlas.paint('shadow', [-60, -7, 120, 14], sharp, (c) => { c.fillStyle = vivid('#020507', 0.6); c.beginPath(); c.ellipse(0, 0, 56, 5, 0, 0, Math.PI * 2); c.fill(); }),
     };
-  }, [w, h, feet, sea, sharp]);
+  }, [w, h, feet, sea, sharp, won]);
   useEffect(() => () => scene.atlas.free(), [scene]);
   return (
     <Animated2D width={w} height={h} sharp={sharp} opaque draw={(ctx, dt) => {
@@ -93,14 +103,17 @@ const HomeScene = memo(function HomeScene({ w, h, top, gear, look }: { w: number
       putAt(ctx, scene.far, -((t * 9) % WAVE), sea - 12 + Math.sin(t * 0.7) * 3);
       putAt(ctx, scene.near, -WAVE + ((t * 16) % WAVE), sea + 22 + Math.sin(t * 0.9 + 1) * 5);
       put(ctx, { ...scene.deck, y: feet - 4 });
+      putAt(ctx, scene.lamps, 0, feet);
       putAt(ctx, scene.shadow, w / 2 + 4, feet + 3, scale * 0.9);
       ctx.save();
       ctx.translate(w / 2 - 8 * scale, feet + 2 - SOLE * scale);
       ctx.scale(scale, scale);
       drawDiver(ctx, diver, standPose(t));
       ctx.restore();
+      ctx.globalAlpha = 1 - 0.14 * won; // the storm calms down with every beaten boss
       const fall = (t * 620) % 200, slide = (t * 136) % 200;
       for (let y = fall - 200; y < h; y += 200) for (let x = -slide; x < w; x += 200) putAt(ctx, scene.rain, x, y);
+      ctx.globalAlpha = 1;
     }} />
   );
 });

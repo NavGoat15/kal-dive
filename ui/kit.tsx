@@ -3,7 +3,8 @@ import { Skia, type SkCanvas, type SkSurface } from '@shopify/react-native-skia'
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Image, Modal, PixelRatio, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { bakeDiver, drawGearIcon, type DiverParts } from '../art/diver';
-import { drawCoin, drawCrate, drawIcon, drawItem, type IconName } from '../art/items';
+import { drawPortrait } from '../art/creatures';
+import { drawCoin, drawCrate, drawIcon, drawItem, drawSupply, type IconName } from '../art/items';
 import { BONE, grad, INK, RUST } from '../art/pen';
 import { context, type Ctx } from '../art/sprites';
 import { drawBackHair, drawFace } from '../art/face';
@@ -18,9 +19,12 @@ export const C = {
 export type Page = 'Diver' | 'Quests' | 'Home' | 'Market' | 'Map';
 
 export const FONT = 'Barlow Condensed';
+let textScale = 1;
+/** Bigger letters everywhere, chosen in Settings. */
+export const setBigText = (on: boolean) => { textScale = on ? 1.14 : 1; };
 /** All text. Sizes are a little enlarged here, because the condensed letters are narrow. */
 export function T({ children, size = 15, bold, caps, color = C.ink, style, lines }: { children: ReactNode; size?: number; bold?: boolean; caps?: boolean; color?: string; style?: StyleProp<TextStyle>; lines?: number }) {
-  return <Text numberOfLines={lines} maxFontSizeMultiplier={1.25} style={[{ fontFamily: FONT, fontSize: size * 1.14, color, fontWeight: bold ? '700' : '500', letterSpacing: caps ? 1.2 : 0.2, textTransform: caps ? 'uppercase' : 'none' }, style]}>{children}</Text>;
+  return <Text numberOfLines={lines} maxFontSizeMultiplier={1.25} style={[{ fontFamily: FONT, fontSize: size * 1.14 * textScale, color, fontWeight: bold ? '700' : '500', letterSpacing: caps ? 1.2 : 0.2, textTransform: caps ? 'uppercase' : 'none' }, style]}>{children}</Text>;
 }
 
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
@@ -72,6 +76,15 @@ export function Icon({ name, size = 24, color = C.ink }: { name: IconName; size?
 
 export function ItemIcon({ id, size = 48 }: { id: string; size?: number }) {
   return <Drawing id={`item${id}`} size={size} draw={(c) => { c.translate(size / 2, size / 2); c.scale(size / 48, size / 48); drawItem(c, id); }} />;
+}
+
+export function SupplyIcon({ id, size = 48 }: { id: string; size?: number }) {
+  return <Drawing id={`supply${id}`} size={size} draw={(c) => { c.translate(size / 2, size / 2); c.scale(size / 48, size / 48); drawSupply(c, id); }} />;
+}
+
+/** A creature or animal. Dark = only its shape. */
+export function FoeIcon({ id, size = 64, dark = false }: { id: string; size?: number; dark?: boolean }) {
+  return <View style={{ opacity: dark ? 0.16 : 1 }}><Drawing id={`foe${id}`} size={size} draw={(c) => drawPortrait(c, id, size)} /></View>;
 }
 
 export function GearIcon({ slot, level, alt, locked = false, size = 56 }: GearPiece & { locked?: boolean; size?: number }) {
@@ -151,6 +164,25 @@ export function useDiver(gear: GearLevels, look: Look, res: number, like?: Diver
   return parts;
 }
 
+/** A row of tabs under the page title. */
+export function Tabs<K extends string>({ names, now, marks, onPick }: { names: readonly K[]; now: K; marks?: Partial<Record<K, boolean>>; onPick: (k: K) => void }) {
+  return (
+    <View style={s.tabs}>
+      {names.map((t) => (
+        <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: now === t }} onPress={() => onPick(t)} style={[s.tab, now === t && { backgroundColor: C.steel, borderColor: C.ink }]}>
+          <T bold caps size={15} lines={1} color={now === t ? C.ink : C.soft}>{t}</T>
+          {marks?.[t] && <Mark style={{ top: 2, right: 4 }} />}
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** How far something is, as a bar. */
+export function Meter({ part, color = C.good }: { part: number; color?: string }) {
+  return <View style={s.meter}><View style={{ height: '100%', width: `${Math.min(1, part) * 100}%`, backgroundColor: color }} /></View>;
+}
+
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
@@ -170,6 +202,9 @@ const s = StyleSheet.create({
   button: { minHeight: 48, borderRadius: 3, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 10, justifyContent: 'center' },
   mark: { position: 'absolute', top: -6, right: -6, width: 20, height: 20, borderRadius: 3, backgroundColor: '#D03A34', borderWidth: 1.5, borderColor: '#0A1218', alignItems: 'center', justifyContent: 'center', zIndex: 5 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  tabs: { flexDirection: 'row', marginHorizontal: 18, marginTop: 14, gap: 8 },
+  tab: { flex: 1, height: 46, borderRadius: 3, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },
+  meter: { height: 9, borderRadius: 1, borderWidth: 1, borderColor: '#4A5D66', backgroundColor: '#04080B', overflow: 'hidden' },
   shade: { flex: 1, backgroundColor: '#04080BCC', justifyContent: 'center', alignItems: 'center', padding: 24 },
   sheet: { width: '100%', maxWidth: 380, gap: 10, padding: 20 },
 });

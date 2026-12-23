@@ -9,8 +9,10 @@ import { Atlas, putAt } from '../art/sprites';
 import { standPose } from '../art/swim';
 import { GEAR, itemOf, JOB, MAX_GEAR_LEVEL, RARITY, samePiece, SLOTS, STATS, statsOf, statText, SUIT_SAFE_DEPTH, wear, wornPiece, type GearLevels, type GearPiece, type Slot, type Stat } from '../data/gear';
 import type { Look } from '../data/looks';
+import { BOSS } from '../data/foes';
 import { ZONES } from '../data/zones';
-import { buy, canBuy, equip, isLocked, nextBuy, ownedGear, owns, type Save } from '../game/save';
+import { dayKey } from '../game/quests';
+import { buy, buyDeal, dealOf, dealPrice, needsTrophy, canBuy, equip, isLocked, nextBuy, ownedGear, owns, type Save } from '../game/save';
 import { Animated2D, Button, C, Coins, Crate, GearIcon, Icon, Mark, sharpness, T, useDiver } from './kit';
 import { thud, wakeSound } from './sound';
 
@@ -21,6 +23,7 @@ function Advice({ save, onOpen }: { save: Save; onOpen: (slot: Slot, item?: Gear
   const p = nextBuy(save);
   if (!p) return null;
   const it = itemOf(p), short = it.price - save.coins, { stat } = JOB[p.slot];
+  const trophy = needsTrophy(save, p);
   const now = statsOf(save.gear)[stat], then = statsOf(wear(save.gear, p))[stat];
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`Buy next: ${it.name}`} onPress={() => onOpen(p.slot, p)} style={({ pressed }) => [s.advice, { borderColor: short > 0 ? C.line : C.main, opacity: pressed ? 0.8 : 1 }]}>
@@ -29,15 +32,29 @@ function Advice({ save, onOpen }: { save: Save; onOpen: (slot: Slot, item?: Gear
         <T bold caps size={12} color={short > 0 ? C.soft : '#E08A58'}>Buy next</T>
         <T bold size={18} lines={1}>{it.name}</T>
         <T size={14} color={C.good} bold>{JOB[p.slot].does}{stat === 'info' ? '' : p.slot === 'suit' ? `: ${SUIT_SAFE_DEPTH[p.level - 1]} m → ${SUIT_SAFE_DEPTH[p.level]} m` : `: ${statText(stat, now)} → ${statText(stat, then)}`}</T>
-        {p.slot === 'suit' && <T size={13} color={C.soft}>And {statText(stat, then)} health</T>}
+        {trophy !== undefined ? <T bold size={13.5} color="#E08A58">First beat the {BOSS[trophy].name.replace('The ', '')}</T> : p.slot === 'suit' && <T size={13} color={C.soft}>And {statText(stat, then)} health</T>}
       </View>
       <View style={{ alignItems: 'flex-end' }}><Coins n={it.price} size={18} color={short > 0 ? C.bad : C.ink} />{short > 0 && <T size={12.5} color={C.soft}>{short} more</T>}</View>
     </Pressable>
   );
 }
 
+/** One cheaper piece of gear each day. */
+function Deal({ save, setSave }: { save: Save; setSave: (s: Save) => void }) {
+  const p = dealOf(save, dayKey());
+  if (!p) return null;
+  const it = itemOf(p), price = dealPrice(p), { stat } = JOB[p.slot];
+  return (
+    <View style={[s.advice, { borderColor: '#8A6B36', marginTop: -6 }]}>
+      <View style={[s.advicePicture, { width: 60, height: 60 }]}><GearIcon {...p} size={54} /></View>
+      <View style={{ flex: 1 }}><T bold caps size={12} color={C.gold}>Deal of the day</T><T bold size={16} lines={1}>{it.name}</T><T bold size={13.5} color={C.good}>{JOB[p.slot].does}{stat === 'info' ? '' : `: ${statText(stat, it.value)}`}</T></View>
+      <View style={{ alignItems: 'flex-end', gap: 4 }}><T size={12.5} color={C.soft} style={{ textDecorationLine: 'line-through' }}>{it.price.toLocaleString('en-US')}</T><Button title={price.toLocaleString('en-US')} disabled={save.coins < price} style={{ minHeight: 38, paddingVertical: 4 }} onPress={() => { wakeSound(); setSave(buyDeal(save, dayKey())); thud(0.3, true); }} /></View>
+    </View>
+  );
+}
+
 /** One crate for each kind of gear. The lid comes off before the crate is shown from inside. */
-export function Shop({ save, onOpen }: { save: Save; onOpen: (slot: Slot, item?: GearPiece) => void }) {
+export function Shop({ save, setSave, onOpen }: { save: Save; setSave: (s: Save) => void; onOpen: (slot: Slot, item?: GearPiece) => void }) {
   const { width } = useWindowDimensions();
   const size = (Math.min(width, 460) - 36 - 12) / 2;
   const [opening, setOpening] = useState<Slot | null>(null);
@@ -51,6 +68,7 @@ export function Shop({ save, onOpen }: { save: Save; onOpen: (slot: Slot, item?:
   return (
     <ScrollView contentContainerStyle={s.wall}>
       <Advice save={save} onOpen={onOpen} />
+      <Deal save={save} setSave={setSave} />
       {SLOTS.map((slot) => <CrateTile key={slot} slot={slot} size={size} level={ownedGear(save)[slot]} open={opening === slot} mark={nextBuy(save)?.slot === slot && canBuy(save, nextBuy(save)!)} onPress={() => open(slot)} />)}
     </ScrollView>
   );
@@ -219,6 +237,7 @@ function ItemView({ piece, save, worn, look, setSave, onClose }: { piece: GearPi
         {done === 'bought' || (!done && !mine && canBuy(save, piece)) ? <HoldButton price={it.price} paid={done === 'bought'} onDone={() => act(true)} onClose={onClose} />
           : done || on ? <Button title="Back to the box" style={s.pay} onPress={onClose} />
           : mine ? <Button kind="main" title="Put it on" style={s.pay} onPress={() => { wakeSound(); act(false); }} />
+            : needsTrophy(save, piece) !== undefined ? <View style={[s.pay, s.poor]}><T bold size={16} color="#E08A58">First beat the {BOSS[needsTrophy(save, piece)!].name.replace('The ', '')}</T></View>
             : <View style={[s.pay, s.poor]}><T bold caps size={16} color="#8D9A9B">You need</T><Coins n={it.price - save.coins} size={18} color="#8D9A9B" /><T bold caps size={16} color="#8D9A9B">more</T></View>}
       </View>
     </Animated.View>

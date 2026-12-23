@@ -11,6 +11,10 @@ export const LOOT_PER_ZONE = 38;
 export const COIN_GROUPS = 2; // in each zone, three coins each
 export const CHESTS_PER_ZONE = 2;
 
+export const PRESSURE = 0.02; // pressure: share of max health lost per second just below the safe depth...
+export const PRESSURE_DEEP = 0.12; // ...and this much more one whole zone deeper
+export const ENTER_SECONDS = 1; // beside an opening before you go in
+
 export const GEAR_CHEST_CHANCE = 1 / 3; // chance that a dive has a blue chest
 // What an average full dive earns in each zone. A blue chest pays this when no better gear is left to give.
 export const ZONE_INCOME = [40, 110, 300, 800, 2000, 4000];

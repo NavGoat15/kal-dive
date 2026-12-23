@@ -1,7 +1,9 @@
 // Everything the player owns, and the rules for buying and selling. Pure functions: each returns a new save.
-import { itemOf, MAX_GEAR_LEVEL, samePiece, SELL_BACK, SLOTS, wear, wornPiece, type GearLevels, type GearPiece, type Slot } from '../data/gear.ts';
+import { itemOf, MAX_GEAR_LEVEL, samePiece, SELL_BACK, SLOTS, TROPHY_ZONE, wear, wornPiece, type GearLevels, type GearPiece, type Slot } from '../data/gear.ts';
 import { LOOT_BY_ID } from '../data/loot.ts';
 import type { Look } from '../data/looks.ts';
+import type { Skill } from '../data/quests.ts';
+import { REEL_PRICE, supplyPrice, type Supply } from '../data/supplies.ts';
 import { bagValue, type Dive } from './dive.ts';
 
 export interface Spare extends GearPiece { fresh?: boolean } // fresh = from a chest, not looked at yet
@@ -21,6 +23,19 @@ export interface Save {
   totalCoins: number;
   vibration: boolean;
   showFps: boolean;
+  sound: boolean; music: boolean;
+  lefty: boolean; // attack button on the left
+  bigText: boolean;
+  trophies: number[]; // zones of beaten bosses
+  supplies: Partial<Record<Supply, number>>; kit: Supply | null; // kit = the one taken on a dive
+  reel: boolean; // guideline for caves
+  tally: Record<string, number>; // everything ever done, for quests
+  xp: number; skills: Partial<Record<Skill, number>>;
+  claimed: string[]; // rewards already taken
+  daily: { day: string; ids: string[]; base: Record<string, number>; got: string[] } | null;
+  listings: { id: string; percent: number }[]; news: { id: string; coins: number }[]; // for sale, and sold during the last dive
+  dealDay: string; // the last day the daily deal was bought
+  ended: boolean; // the last page of the story was shown
 }
 
 export const NEW_SAVE: Save = {
@@ -29,6 +44,8 @@ export const NEW_SAVE: Save = {
   gear: { suit: 1, breathing: 0, mask: 0, fins: 0, light: 0, weapon: 0, buoyancy: 0, bag: 0, gloves: 0, computer: 0 },
   stash: {}, spares: [], checkpoints: [], startFrom: 0, found: [],
   dives: 0, deepest: 0, bestDive: 0, totalCoins: 0, vibration: true, showFps: false,
+  sound: true, music: true, lefty: false, bigText: false, trophies: [], supplies: {}, kit: null, reel: false, tally: {}, xp: 0, skills: {}, claimed: [], daily: null,
+  listings: [], news: [], dealDay: '', ended: false,
 };
 
 /** Fill in anything missing, so saves from older versions of the game keep working. */
@@ -39,30 +56,68 @@ export function fromStored(raw: Partial<Save>): Save {
   return { ...NEW_SAVE, ...raw, gear: { ...gear, alt: gear.alt ?? {} }, spares };
 }
 
-const earn = (s: Save, n: number): Save => ({ ...s, coins: s.coins + n, totalCoins: s.totalCoins + n });
+export const earn = (s: Save, n: number): Save => ({ ...s, coins: s.coins + n, totalCoins: s.totalCoins + n });
 
-export function finishDive(s: Save, d: Dive): Save {
+const plus = (a: Record<string, number>, b: Record<string, number>) => { const out = { ...a }; for (const [k, n] of Object.entries(b)) out[k] = (out[k] ?? 0) + n; return out; };
+
+/** Experience from one dive: loot, creatures, finds, bosses and new depth. */
+export function diveXp(s: Save, d: Dive): number {
+  let xp = 0;
+  for (const id of d.bag) xp += 2 * (LOOT_BY_ID[id].zone + 1);
+  xp += (d.tally.kill ?? 0) * 5 * (Math.max(0, d.zone) + 1) + d.trophies.reduce((a, z) => a + 150 * (z + 1), 0);
+  for (const id of d.newFinds) xp += 15 * (LOOT_BY_ID[id].zone + 1);
+  xp += 40 * (d.unlocked.length - s.checkpoints.length) + (d.tally.treasure ?? 0) * 40;
+  return xp + (d.maxDepth > s.deepest ? Math.round(Math.sqrt(d.maxDepth - s.deepest) * 6) : 0);
+}
+
+/** A higher price is a smaller chance that somebody buys it while you dive. */
+export const saleChance = (percent: number) => 0.95 - ((percent - 100) / 50) * 0.7;
+export const listPrice = (id: string, percent: number) => Math.round((LOOT_BY_ID[id].value * percent) / 100);
+
+export function finishDive(s: Save, d: Dive, rng: () => number = Math.random): Save {
   const stash = { ...s.stash };
   for (const id of d.bag) stash[id] = (stash[id] ?? 0) + 1;
+  const did: Record<string, number> = { ...d.tally, meters: Math.round(d.maxDepth), loot: d.bag.length };
+  if (d.over === 'home') did.home = 1;
+  if (d.over === 'home' && !d.tally.hurt && d.hp >= d.maxHp && d.maxDepth > 5) did.clean = 1;
+  for (const id of d.bag) did[`loot:${id}`] = (did[`loot:${id}`] ?? 0) + 1;
+  const sold = s.listings.map((l) => rng() < saleChance(l.percent));
+  const news = s.listings.filter((_, i) => sold[i]).map((l) => ({ id: l.id, coins: listPrice(l.id, l.percent) }));
+  const tally = plus(s.tally, did);
+  tally.sold = (tally.sold ?? 0) + news.length;
+  const supplies = d.kit ? { ...s.supplies, [d.kit]: Math.max(0, (s.supplies[d.kit] ?? 0) - d.kitUsed) } : s.supplies;
   return {
-    ...earn(s, d.coins), stash, spares: [...s.spares, ...d.gearFound.map((g) => ({ ...g, fresh: true }))],
-    checkpoints: d.unlocked, found: [...d.found], dives: s.dives + 1,
+    ...earn(s, d.coins + news.reduce((a, n) => a + n.coins, 0)), stash, spares: [...s.spares, ...d.gearFound.map((g) => ({ ...g, fresh: true }))],
+    checkpoints: [...d.unlocked].sort((a, b) => a - b), found: [...d.found], dives: s.dives + 1, listings: s.listings.filter((_, i) => !sold[i]), news, tally, supplies,
+    kit: d.kit && !supplies[d.kit] ? null : s.kit, trophies: [...new Set([...s.trophies, ...d.trophies])], xp: s.xp + diveXp(s, d),
     deepest: Math.max(s.deepest, d.maxDepth), bestDive: Math.max(s.bestDive, bagValue(d.bag) + d.coins),
   };
 }
 
+const haggle = (s: Save) => 1 + (s.skills.haggle ?? 0) * 0.01;
+const sold = (s: Save, n: number): Save => ({ ...s, tally: { ...s.tally, sold: (s.tally.sold ?? 0) + n } });
 export const stashValue = (s: Save) =>
-  Object.entries(s.stash).reduce((sum, [id, n]) => sum + LOOT_BY_ID[id].value * n, 0);
+  Math.round(Object.entries(s.stash).reduce((sum, [id, n]) => sum + LOOT_BY_ID[id].value * n, 0) * haggle(s));
+
+function takeOne(s: Save, id: string): Save {
+  const stash = { ...s.stash, [id]: s.stash[id] - 1 };
+  if (stash[id] < 1) delete stash[id];
+  return { ...s, stash };
+}
+/** Offers one item on the market. Up to three at a time. */
+export const list = (s: Save, id: string, percent: number): Save => (s.listings.length < 3 && s.stash[id] > 0 ? { ...takeOne(s, id), listings: [...s.listings, { id, percent }] } : s);
+export const unlist = (s: Save, i: number): Save => { const l = s.listings[i]; return l ? { ...s, listings: s.listings.filter((_, k) => k !== i), stash: { ...s.stash, [l.id]: (s.stash[l.id] ?? 0) + 1 } } : s; };
+
+const deepZone = (s: Save) => ownedGear(s).suit - 1;
+export const kitPrice = (s: Save, id: Supply) => supplyPrice(id, deepZone(s));
+export const buyKit = (s: Save, id: Supply): Save => (s.coins >= kitPrice(s, id) ? { ...s, coins: s.coins - kitPrice(s, id), supplies: { ...s.supplies, [id]: (s.supplies[id] ?? 0) + 1 }, kit: s.kit ?? id } : s);
+export const buyReel = (s: Save): Save => (!s.reel && s.coins >= REEL_PRICE ? { ...s, coins: s.coins - REEL_PRICE, reel: true } : s);
 
 export function sellOne(s: Save, id: string): Save {
-  const have = s.stash[id] ?? 0;
-  if (have < 1) return s;
-  const stash = { ...s.stash, [id]: have - 1 };
-  if (have === 1) delete stash[id];
-  return { ...earn(s, LOOT_BY_ID[id].value), stash };
+  if (!(s.stash[id] > 0)) return s;
+  return sold(earn(takeOne(s, id), Math.round(LOOT_BY_ID[id].value * haggle(s))), 1);
 }
-
-export const sellAll = (s: Save): Save => ({ ...earn(s, stashValue(s)), stash: {} });
+export const sellAll = (s: Save): Save => ({ ...sold(earn(s, stashValue(s)), Object.values(s.stash).reduce((a, n) => a + n, 0)), stash: {} });
 
 export const sparePrice = (g: GearPiece) => Math.floor(itemOf(g).price * SELL_BACK);
 /** Suits stay: they are what opens the deeper zones. */
@@ -88,7 +143,23 @@ export function isLocked(s: Save, p: GearPiece): boolean {
   return p.level > MAX_GEAR_LEVEL || p.level > (p.slot === 'suit' ? zone + 1 : zone);
 }
 
-export const canBuy = (s: Save, p: GearPiece) => !isLocked(s, p) && !owns(s, p) && s.coins >= itemOf(p).price;
+/** A suit may need the trophy of a boss. Gives the zone of that boss while it is still missing. */
+export const needsTrophy = (s: Save, p: GearPiece) => { const z = p.slot === 'suit' ? TROPHY_ZONE[p.level] : undefined; return z !== undefined && !s.trophies.includes(z) ? z : undefined; };
+
+/** One piece of gear is cheaper each day. */
+export const DEAL = 0.75;
+export function dealOf(s: Save, day: string): GearPiece | undefined {
+  if (s.dealDay === day) return undefined;
+  const best = ownedGear(s), all: GearPiece[] = SLOTS.filter((x) => x !== 'suit').flatMap((slot) => [false, true].map((alt) => ({ slot, level: Math.min(best[slot] + 1, best.suit), alt }))).filter((p) => !owns(s, p));
+  return all[[...day].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 11) % Math.max(1, all.length)];
+}
+export const dealPrice = (p: GearPiece) => Math.round(itemOf(p).price * DEAL);
+export function buyDeal(s: Save, day: string): Save {
+  const p = dealOf(s, day);
+  return p && s.coins >= dealPrice(p) ? putOn({ ...s, coins: s.coins - dealPrice(p), dealDay: day }, p) : s;
+}
+
+export const canBuy = (s: Save, p: GearPiece) => !isLocked(s, p) && needsTrophy(s, p) === undefined && !owns(s, p) && s.coins >= itemOf(p).price;
 
 /** Puts `p` on. What was worn goes to the spares. */
 function putOn(s: Save, { slot, level, alt }: GearPiece): Save {

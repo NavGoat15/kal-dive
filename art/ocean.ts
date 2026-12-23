@@ -1,11 +1,15 @@
 // Draws the dive (drawDive) and the storm behind the diver on the Home page (drawStorm and the pieces after it).
 // The first half draws every piece once, before the dive. The second half only moves those images around.
 import { BlendMode, type SkCanvas } from '@shopify/react-native-skia';
-import { LOOT, LOOT_RARITY } from '../data/loot.ts';
+import { LOOT, LOOT_BY_ID, LOOT_RARITY } from '../data/loot.ts';
 import type { Look } from '../data/looks';
 import { VIEW_WIDTH } from '../data/tuning.ts';
-import { bulge, CENTER, CHECKPOINTS, CLIFF_TILE, halfWidth, wallLeft, wallRight, yAtDepth, ZONE_Y, zoneAt, ZONES, BUILT_ZONES } from '../data/zones.ts';
-import { BUILT_BOTTOM, ROCKS, ROPE_X, type Dive } from '../game/dive.ts';
+import { bulge, CENTER, CHECKPOINTS, CLIFF_TILE, halfWidth, wallLeft, wallRight, yAtDepth, ZONE_Y, zoneAt, ZONES, darkAt } from '../data/zones.ts';
+import { FOE } from '../data/foes.ts';
+import { CELL, WALL_LENGTHS, WALL_R } from '../game/cave.ts';
+import { BUILT_BOTTOM, ROCKS, ROPE_X, ventState, type Dive, type Prop } from '../game/dive.ts';
+import { bakeCreatures, drawBent, drawFoe, lightColors } from './creatures.ts';
+import { DECOR_LIGHT, drawBoulder, drawCaveBack, drawCaveMouth, drawExit, drawFloor, drawJet, drawKey, drawMud, drawMural, drawPocket, drawRoundGlow, drawSpikes, drawSwitch, drawVent, drawWall, GATES, ZONE_DECOR } from './places.ts';
 import { bakeDiver, drawDiver } from './diver.ts';
 import { drawChest, drawCoin, drawGlow, drawItem } from './items.ts';
 import { fill, grad, line, radial, rect, round, shape, soft, solid, stain, wear } from './pen.ts';
@@ -170,8 +174,8 @@ function makeCommon(res: number, atlas: Atlas) {
     drawChest(c, open, blue);
   });
   // Rocks and cliffs in the colors of each zone. Used again and again in every dive.
-  const rocks = ZONES.map((_, z) => (z < BUILT_ZONES ? ROCKS.map(([w, r], i) => atlas.paint(`rock${z}/${i}`, [-w - r - 2, -r - 2, (w + r + 2) * 2, r * 2 + 20], res, (c) => drawLedge(c, w, r, z * 31 + i * 7 + 1, ROCK_COLORS[z]))) : []));
-  const cliffs = ZONES.map((_, z) => (z < BUILT_ZONES ? atlas.paint(`cliff${z}`, [-CLIFF_W + 70, 0, CLIFF_W, CLIFF_TILE + 1.5], res, (c) => drawCliff(c, ROCK_COLORS[z], z * 13 + 1)) : null));
+  const rocks = ZONES.map((_, z) => ROCKS.map(([w, r], i) => atlas.paint(`rock${z}/${i}`, [-w - r - 2, -r - 2, (w + r + 2) * 2, r * 2 + 20], res, (c) => drawLedge(c, w, r, z * 31 + i * 7 + 1, ROCK_COLORS[z]))));
+  const cliffs = ZONES.map((_, z) => atlas.paint(`cliff${z}`, [-CLIFF_W + 70, 0, CLIFF_W, CLIFF_TILE + 1.5], res, (c) => drawCliff(c, ROCK_COLORS[z], z * 13 + 1)));
   const anchor = (open: boolean) => ({
     glow: atlas.bake(`glow${open}`, [-96, -96, 192, 192], res * 0.4, (c) => drawGlow(c, open ? '#E0A040' : '#6E7B80', 95)),
     body: atlas.bake(`anchor${open}`, [-30, -38, 60, 70], res, (c) => drawAnchor(c, open)),
@@ -182,6 +186,27 @@ function makeCommon(res: number, atlas: Atlas) {
     chest: { shut: chest(false)(false), open: chest(false)(true), blueShut: chest(true)(false), blueOpen: chest(true)(true) },
     coin: atlas.bake('coin', [-12, -12, 24, 24], res, drawCoin),
     decor: DECOR.map((draw, i) => atlas.bake(`decor${i}`, [-34, -88, 68, 98], res, draw)),
+    zoneDecor: ZONE_DECOR.map((list, z) => list.map((draw, i) => atlas.bake(`decor${z}/${i}`, [-34, -88, 68, 98], res, draw))),
+    foes: bakeCreatures(atlas, res),
+    lights: all([...new Set([...lightColors, ...Object.values(DECOR_LIGHT).map((l) => l[3]), '#C9A24A', '#D8B07A', '#BFE8F0', '#E0A040', '#D03A34'])], (color) => atlas.bake(`light${color}`, [-50, -50, 100, 100], res * 0.35, (c) => drawRoundGlow(c, color))),
+    walls: ZONES.map((_, z) => WALL_LENGTHS.map((long, i) => atlas.paint(`wall${z}/${i}`, [-long / 2 - WALL_R - 6, -WALL_R - 8, long + WALL_R * 2 + 12, WALL_R * 2 + 16], res * 0.9, (c) => drawWall(c, long, z * 17 + i * 5 + 3, ROCK_COLORS[z])))),
+    caveBack: ZONES.map((_, z) => atlas.paint(`back${z}`, [0, 0, CELL, CELL], res * 0.35, (c) => drawCaveBack(c, z, ROCK_COLORS[z]))),
+    gates: all(['rock', 'lock', 'switch'] as const, (k) => atlas.bake(`gate${k}`, [-114, -30, 228, 60], res, GATES[k])),
+    props: {
+      cave: atlas.bake('mouth', [-92, -84, 184, 162], res, drawCaveMouth), exit: atlas.bake('exit', [-76, -76, 152, 152], res * 0.8, drawExit), pocket: atlas.bake('pocket', [-56, -56, 112, 112], res, drawPocket),
+      key: atlas.bake('key', [-42, -42, 84, 84], res, drawKey), switch: atlas.bake('switch', [-48, -48, 96, 96], res, (c) => drawSwitch(c, false)), on: atlas.bake('switchOn', [-48, -48, 96, 96], res, (c) => drawSwitch(c, true)),
+    },
+    murals: ZONES.map((_, z) => atlas.bake(`mural${z}`, [-68, -68, 136, 136], res, (c) => drawMural(c, z))),
+    spikes: atlas.bake('spikes', [-68, -30, 136, 52], res, drawSpikes), boulder: atlas.bake('boulder', [-42, -38, 84, 76], res, drawBoulder),
+    mud: atlas.bake('mud', [-200, -190, 400, 380], res * 0.25, drawMud), vent: atlas.bake('vent', [-50, -40, 100, 58], res, drawVent), jet: atlas.bake('jet', [-60, -310, 120, 330], res * 0.5, drawJet),
+    floor: atlas.bake('floor', [0, -240, 700, 580], res, drawFloor),
+    bolt: atlas.bake('bolt', [-26, -7, 52, 14], res, (c) => { c.drawPath(shape('M-22 0 H12'), line('#05080A', 4.4)); c.drawPath(shape('M-22 0 H12'), line('#A9B6B8', 2.4)); solid(c, 'M22 0 L8 -5 L11 0 L8 5 Z', '#D8D3C4', 2, { lit: 0.9 }); }),
+    ink: atlas.bake('ink', [-20, -20, 40, 40], res, (c) => { c.drawCircle(0, 0, 14, soft('#C2401A', 3, 0.8)); c.drawCircle(0, 0, 9, fill('#1A0A0C')); c.drawCircle(-2, -2, 5, radial(-2, -2, 5, ['#FFB07A', '#C2401A00'])); }),
+    warn: atlas.bake('warn', [-60, -60, 120, 120], res * 0.6, (c) => { c.drawCircle(0, 0, 58, radial(0, 0, 58, ['#E03A2A00', '#E03A2A33', '#E03A2AAA', '#E03A2A00'], [0, 0.6, 0.86, 1])); }),
+    alarm: atlas.bake('alarm', [-9, -24, 18, 30], res, (c) => { c.drawPath(shape('M0 -20 V-6 M0 2 V2.1'), line('#1A0504', 9)); c.drawPath(shape('M0 -20 V-6 M0 2 V2.1'), line('#FF5A44', 5)); }),
+    slash: atlas.bake('slash', [-50, -50, 100, 100], res, (c) => c.drawPath(shape('M-34 26 C-6 34 34 10 38 -34 C24 -2 0 18 -34 26 Z'), fill('#EAF3EF', 0.8))),
+    pointer: all(['foe', 'loot', 'rare', 'boss'] as const, (k) => atlas.bake(`pointer${k}`, [-11, -11, 22, 22], res, (c) => solid(c, 'M8 0 L-6 -7 L-3 0 L-6 7 Z', { foe: '#B8403E', loot: '#C9A24A', rare: '#8E68B4', boss: '#F0702A' }[k], 2, { lit: 0.9 }))),
+    black: atlas.paint('black', [0, 0, 4, 4], 4, (c) => { c.fillStyle = vivid('#020508'); c.fillRect(0, 0, 4, 4); }),
     fish: [0, 1, 2].map((i) => atlas.bake(`fish${i}`, [-18, -10, 32, 20], res, (c) => drawFish(c, i))),
     bubble: atlas.bake('bubble', [-8, -8, 16, 16], res, (c) => drawBubble(c, 6)),
     anchorOpen: anchor(true), anchorShut: anchor(false),
@@ -245,13 +270,13 @@ export function warmDive(res: number): boolean {
 export interface View {
   camX: number; camY: number; body: Motion;
   common: Common; atlas: Atlas; diver: ReturnType<typeof bakeDiver>;
-  haze: Sprite;
-  water: HTMLCanvasElement; deep: HTMLCanvasElement; sky: CanvasGradient | null;
+  haze: Sprite; dark: Sprite;
+  water: HTMLCanvasElement; sky: CanvasGradient | null;
 }
 
 // Tall one-pixel-wide images that are stretched over the screen
 const STRIP = 1024;
-const WATER_TOP = -400, WATER_H = BUILT_BOTTOM + 2400, DEEP_H = 1600;
+const WATER_TOP = -400, WATER_H = BUILT_BOTTOM + 1400;
 function strip(stops: [y: number, color: string, alpha?: number][], from: number, height: number) {
   const canvas = document.createElement('canvas');
   canvas.width = 1;
@@ -279,8 +304,14 @@ export function newView(d: Dive, look: Look, res: number): View {
       ctx.fillStyle = g;
       ctx.fillRect(-1300, -1300, 2600, 2600);
     }),
+    // The dark of the deep. A better light makes the clear part bigger.
+    dark: atlas.paint('dark', [-1300, -1300, 2600, 2600], 0.16, (ctx) => {
+      const lit = 95 + 3.1 * d.stats.light, end = lit + 150, g = ctx.createRadialGradient(0, 0, 0, 0, 0, end);
+      for (const [at, alpha] of [[0, 0], [(lit * 0.55) / end, 0.06], [lit / end, 0.6], [1, 1]]) g.addColorStop(at, vivid('#020508', alpha));
+      ctx.fillStyle = g;
+      ctx.fillRect(-1300, -1300, 2600, 2600);
+    }),
     water: strip([[0, ZONES[0].top], ...ZONES.map((z, i) => [ZONE_Y[i + 1], z.bottom] as [number, string])], WATER_TOP, WATER_H),
-    deep: strip([[0, '#081820', 0], [240, '#081820', 0.86], [480, '#050D12', 1]], 0, DEEP_H),
     sky: null,
   };
 }
@@ -295,19 +326,19 @@ export function freeView(v: View) {
  * once in every way before the dive clock starts; the real picture is painted over it right away.
  */
 export function warmUp(ctx: Ctx, d: Dive, v: View, w: number, h: number) {
-  const { x, y, vx, vy, t, air, bubbles, chests } = d;
+  const { x, y, vx, vy, t, air, bubbles, chests, foes } = d;
   const { camX, camY, body } = v;
   v.body = structuredClone(body);
-  const spots = [[ROPE_X, 0], [wallLeft(500) + 50, 500], [wallRight(900) - 50, 900], [ROPE_X, BUILT_BOTTOM + 100]];
+  const spots = [[ROPE_X, 0], [wallLeft(500) + 50, 500], [wallRight(900) - 50, 900], [ROPE_X, BUILT_BOTTOM - 60]];
   for (const [px, py] of spots) {
     d.x = v.camX = px; d.y = v.camY = py; d.air = 0;
     d.bubbles = [{ x: px, y: py, r: 4, age: 1 }, { x: px + 20, y: py, r: 6, age: 4 }];
     d.chests = [false, true].flatMap((blue) => [false, true].map((open) => ({ x: px + (blue ? 60 : -60), y: py + (open ? 90 : -90), id: '', blue, open, hold: 1, zone: 0 })));
     drawDive(ctx, d, v, w, h, 0);
   }
-  Object.assign(d, { x, y, vx, vy, t, air, bubbles, chests });
+  Object.assign(d, { x, y, vx, vy, t, air, bubbles, chests, foes });
   Object.assign(v, { camX, camY, body });
-  const every = [...Object.values(v.common.loot), ...v.common.decor, ...v.common.far, v.common.halo, v.common.dust, v.common.clouds, v.common.chain, ...v.common.fish, ...v.common.rocks.flat(), v.diver.blink, v.diver.headBack, v.diver.bodyBack];
+  const every = [...Object.values(v.common.loot), ...v.common.decor, ...v.common.far, v.common.halo, v.common.dust, v.common.clouds, v.common.chain, ...v.common.fish, ...v.common.rocks.flat(), ...v.common.cliffs, ...v.common.zoneDecor.flat(), ...Object.values(v.common.foes).flatMap((f) => [f.calm, f.angry]), ...Object.values(v.common.lights), ...v.common.walls.flat(), ...v.common.caveBack, ...Object.values(v.common.gates), ...Object.values(v.common.props), ...v.common.murals, v.common.spikes, v.common.boulder, v.common.mud, v.common.vent, v.common.jet, v.common.bolt, v.common.ink, v.common.warn, v.common.alarm, v.common.slash, ...Object.values(v.common.pointer), v.common.black, v.diver.blink, v.diver.headBack, v.diver.bodyBack];
   for (const s of every) { ctx.save(); ctx.translate(w / 2, h / 2); ctx.rotate(0.1); put(ctx, s); ctx.restore(); }
 }
 
@@ -320,13 +351,16 @@ export function drawDive(ctx: Ctx, d: Dive, v: View, w: number, h: number, dt: n
   const scale = w / VIEW_WIDTH;
   const vh = h / scale;
   const t = d.t;
-  const art = v.common;
+  const art = v.common, { cave } = d;
+  const dark = Math.min(0.985, cave ? darkAt(yAtDepth(d.caveDepth)) * 0.7 + 0.34 : darkAt(d.y)) * (d.flare > 0 ? 1 - 0.75 * Math.min(1, d.flare / 2) : 1);
+  if (t - d.moved < 0.05) { v.camX = d.x; v.camY = d.y; } // the diver just went through an opening
 
   // Camera: glides toward a point slightly ahead of the diver
   v.camX = glide(v.camX, d.x + d.vx * 0.25, 4, dt);
   v.camY = glide(v.camY, d.y + d.vy * 0.3, 4, dt);
-  const left = Math.max(wallLeft(v.camY) - 90, Math.min(wallRight(v.camY) + 90 - VIEW_WIDTH, v.camX - VIEW_WIDTH / 2));
-  const top = Math.max(-250, v.camY - vh / 2);
+  const quake = Math.max(0, 0.35 - (t - d.hurtAt)) * 18 + (d.hazards.some((o) => o.kind === 'falling' && o.t >= 0 && o.t < 0.8) ? 3 : 0);
+  const left = (cave ? v.camX - VIEW_WIDTH / 2 : Math.max(wallLeft(v.camY) - 90, Math.min(wallRight(v.camY) + 90 - VIEW_WIDTH, v.camX - VIEW_WIDTH / 2))) + Math.sin(t * 71) * quake;
+  const top = (cave ? v.camY - vh / 2 : Math.max(-250, Math.min(BUILT_BOTTOM + 170 - vh, v.camY - vh / 2))) + Math.cos(t * 83) * quake;
   const bottom = top + vh, right = left + VIEW_WIDTH;
   const sees = (x: number, y: number, m: number) => x > left - m && x < right + m && y > top - m && y < bottom + m;
 
@@ -334,6 +368,8 @@ export function drawDive(ctx: Ctx, d: Dive, v: View, w: number, h: number, dt: n
   ctx.scale(scale, scale);
   ctx.translate(-left, -top);
 
+  if (cave) drawCave(ctx, d, art, left, top, right, bottom);
+  else {
   // Water. Images, not live color fills: a live fill can make the graphics chip stop for a third of a second.
   ctx.drawImage(v.water, 0, ((top - WATER_TOP) / WATER_H) * STRIP, 1, (vh / WATER_H) * STRIP, left, top, VIEW_WIDTH, vh + 1);
   if (top < 900) {
@@ -351,6 +387,7 @@ export function drawDive(ctx: Ctx, d: Dive, v: View, w: number, h: number, dt: n
   for (let i = Math.max(0, Math.ceil((top * 0.55 - 680) / 230)); i * 230 < bottom - top * 0.45 - 180; i++) {
     const x = ((((i * 597 - left * 0.45) % 1300) + 1300) % 1300) - 300;
     putAt(ctx, art.far[i % 2], left + x, top * 0.45 + 420 + i * 230, 1.25);
+  }
   }
   // Dust drifting in the water, in two depths
   for (const [k, size] of [[0.8, 1], [1.25, 1.5]]) {
@@ -373,17 +410,16 @@ export function drawDive(ctx: Ctx, d: Dive, v: View, w: number, h: number, dt: n
   }
 
   // The anchor chain, with a lamp at each built checkpoint
-  if (ROPE_X > left - 6 && ROPE_X < right + 6) {
-    const end = BUILT_BOTTOM - 34;
+  if (!cave && ROPE_X > left - 6 && ROPE_X < right + 6) {
+    const end = BUILT_BOTTOM - 4;
     for (let y = -8; y < end; y += CHAIN) {
       if (y > bottom || y + CHAIN < top) continue;
       const part = Math.min(1, (end - y) / CHAIN);
       ctx.drawImage(art.chain.page, art.chain.sx, art.chain.sy, art.chain.sw, art.chain.sh * part, ROPE_X - 6, y, 12, CHAIN * part);
     }
   }
-  for (const m of CHECKPOINTS) {
+  if (!cave) for (const m of CHECKPOINTS) {
     const y = yAtDepth(m);
-    if (y > BUILT_BOTTOM + 1) break;
     if (!sees(ROPE_X, y, 120)) continue;
     const a = d.unlocked.includes(m) ? art.anchorOpen : art.anchorShut;
     putAt(ctx, a.glow, ROPE_X, y, 1 + Math.sin(t * 3) * 0.08);
@@ -394,27 +430,39 @@ export function drawDive(ctx: Ctx, d: Dive, v: View, w: number, h: number, dt: n
   for (let k = 0; k < d.ledges.length; k++) {
     const l = d.ledges[k];
     const x = (l.x1 + l.x2) / 2;
+    if (l.shape < 0) { // cave wall or gate, flat or standing
+      const y = (l.y + l.y2!) / 2, up = l.y2 !== l.y, long = up ? l.y2! - l.y : l.x2 - l.x1;
+      if (!sees(x, y, long / 2 + 40)) continue;
+      ctx.save();
+      ctx.translate(x, y);
+      if (up) ctx.rotate(Math.PI / 2);
+      put(ctx, l.gate ? art.gates[l.gate] : art.walls[l.zone][WALL_LENGTHS.indexOf(long)]);
+      ctx.restore();
+      continue;
+    }
     if (!sees(x, l.y, 150)) continue;
     const w2 = (l.x2 - l.x1) / 2;
     for (let i = 0; i < 3; i++) {
+      const own = l.zone > 0 && (i === 0 || l.zone > 2), n = (l.look >> i) % 2; // the deep has no plants, only its own things
+      if (own && i === 2) continue;
       const kind = i === 0 ? 2 + (l.look % 4) : (l.look >> i) % 2; // one dead thing and two plants
       const s = 0.62 + ((l.look >> i) % 4) * 0.1;
       ctx.save();
       ctx.translate(x + ((((l.look * (i + 3)) % 97) / 97) * 2 - 1) * w2, l.y - l.r + 5);
-      if (kind < 2) turn(ctx, Math.sin(t * 0.9 + l.look + i * 2) * (kind ? 1 : 6));
+      if (kind < 2 && !own) turn(ctx, Math.sin(t * 0.9 + l.look + i * 2) * (kind ? 1 : 6));
       ctx.scale(l.look % 2 ? s : -s, s);
-      put(ctx, art.decor[kind]);
+      put(ctx, own ? art.zoneDecor[l.zone][n] : art.decor[kind]);
       ctx.restore();
     }
     putAt(ctx, art.rocks[l.zone][l.shape], x, l.y);
   }
-  for (const right_ of [false, true]) {
+  if (!cave) for (const right_ of [false, true]) {
     const shift = right_ ? CLIFF_TILE / 2 : 0, wall = (y: number) => CENTER + halfWidth(y) * (right_ ? 1 : -1);
     for (let y = Math.floor((top - shift) / CLIFF_TILE) * CLIFF_TILE + shift; y < bottom; y += CLIFF_TILE / 2) {
       const at = wall(y);
       if (right_ ? at > right + 260 : at < left - 260) continue;
       // Half a piece at a time: the width of the sea bends only at whole pieces
-      const c = art.cliffs[Math.min(BUILT_ZONES - 1, zoneAt(y))]!, half = ((y - shift) / (CLIFF_TILE / 2)) & 1, tall = CLIFF_TILE / 2;
+      const c = art.cliffs[zoneAt(y)], half = ((y - shift) / (CLIFF_TILE / 2)) & 1, tall = CLIFF_TILE / 2;
       ctx.save();
       ctx.transform(right_ ? -1 : 1, 0, (wall(y + tall) - at) / tall, 1, at, y);
       ctx.drawImage(c.page, c.sx, c.sy + (half * c.sh) / 2, c.sw, c.sh / 2, c.x, 0, c.w, c.h / 2);
@@ -422,22 +470,47 @@ export function drawDive(ctx: Ctx, d: Dive, v: View, w: number, h: number, dt: n
     }
   }
 
+  if (!cave && bottom > BUILT_BOTTOM - 250) for (let x = Math.floor(left / 700) * 700; x < right; x += 700) putAt(ctx, art.floor, x, BUILT_BOTTOM);
+
+  // Openings, switches, wall drawings and dangers that stay in place
+  for (const p of d.props) {
+    if (!sees(p.x, p.y, 96)) continue;
+    if (p.used && p.kind !== 'switch' && p.kind !== 'drawing') continue;
+    const s = p.kind === 'drawing' ? art.murals[cave?.zone ?? 0] : p.kind === 'switch' && p.used ? art.props.on : art.props[p.kind as Exclude<Prop['kind'], 'drawing'>];
+    putAt(ctx, s, p.x, p.y + (p.kind === 'key' || p.kind === 'pocket' ? Math.sin(t * 2) * 3 : 0));
+    if (p.hold > 0.05 && !p.used) ring(ctx, p.x, p.y - 58, p.hold / (p.kind === 'switch' || p.kind === 'drawing' ? 1.2 : 1));
+  }
+  for (const o of d.hazards) {
+    if (!sees(o.x, o.y, 330)) continue;
+    if (o.kind === 'spikes') putAt(ctx, art.spikes, o.x, o.y);
+    if (o.kind === 'falling') putAt(ctx, art.boulder, o.x + (o.t >= 0 && o.t < 0.8 ? Math.sin(t * 60) * 3 : 0), o.y + o.h);
+    if (o.kind === 'vent') {
+      const st = ventState(o);
+      if (st !== 'quiet') { ctx.globalAlpha = st === 'blow' ? 1 : 0.22; putAt(ctx, art.jet, o.x + Math.sin(t * 40) * 2, o.y - 26, st === 'blow' ? 1 : 0.45); ctx.globalAlpha = 1; }
+      putAt(ctx, art.vent, o.x, o.y - 6);
+    }
+    if (o.kind === 'flow') for (let i = 0; i < 12; i++) { // streaks show where the water pulls
+      const k = (t * 0.7 + i * 0.37) % 1, y = o.y + (o.vy > 0 ? k - 0.5 : 0.5 - k) * o.h;
+      ctx.globalAlpha = Math.sin(k * Math.PI) * 0.7; putAt(ctx, art.streak, o.x + (((i * 67) % 100) / 100 - 0.5) * o.w, y); ctx.globalAlpha = 1;
+    }
+  }
+  if (d.reel && d.trail.length > 1) { // the guideline
+    ctx.beginPath(); ctx.moveTo(d.trail[0].x, d.trail[0].y);
+    for (const q of d.trail) ctx.lineTo(q.x, q.y);
+    ctx.lineTo(d.x, d.y); ctx.strokeStyle = vivid('#E8D04A', 0.8); ctx.lineWidth = 2.2; ctx.stroke();
+  }
+  for (const f of d.friends) {
+    if (!sees(f.x, f.y, 240)) continue;
+    const a = art.foes[f.id];
+    ctx.save(); ctx.translate(f.x, f.y); ctx.scale(a.k * f.dir, a.k); drawBent(ctx, a, t + f.seed, false); ctx.restore();
+    if (f.hold > 0.1 && !f.done) ring(ctx, f.x, f.y - 70, f.hold / 2);
+  }
+
   // Treasure
   for (const o of d.chests) {
     if (!sees(o.x, o.y, 66)) continue;
     putAt(ctx, o.blue ? (o.open ? art.chest.blueOpen : art.chest.blueShut) : o.open ? art.chest.open : art.chest.shut, o.x, o.y - 3, THINGS);
-    if (o.hold > 0 && !o.open) {
-      ctx.fillStyle = vivid('#050B0F', 0.7);
-      ctx.beginPath();
-      ctx.arc(o.x, o.y - 44, 15, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = vivid('#D8D3C4');
-      ctx.lineWidth = 3.5;
-      ctx.lineCap = 'butt';
-      ctx.beginPath();
-      ctx.arc(o.x, o.y - 44, 11, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * o.hold) / d.chestTime);
-      ctx.stroke();
-    }
+    if (o.hold > 0 && !o.open) ring(ctx, o.x, o.y - 44, o.hold / d.chestTime);
   }
   for (const o of d.coinSpots) {
     if (o.taken || !sees(o.x, o.y, 20)) continue;
@@ -463,25 +536,28 @@ export function drawDive(ctx: Ctx, d: Dive, v: View, w: number, h: number, dt: n
   }
   ctx.globalAlpha = 1;
 
-  // Unfinished water: rising streaks show the current that pushes the diver back
-  if (bottom > BUILT_BOTTOM - 60) {
-    ctx.drawImage(v.deep, left, BUILT_BOTTOM - 60, VIEW_WIDTH, DEEP_H);
-    for (let i = 0; i < 12; i++) {
-      const x = Math.floor(left / 60) * 60 + i * 60 - 20;
-      const y = BUILT_BOTTOM + 360 - ((t * 170 + ((x * 7919) % 340)) % 340);
-      const a = 0.4 * Math.sin(((y - BUILT_BOTTOM - 20) / 340) * Math.PI);
-      if (a > 0) { ctx.globalAlpha = a; putAt(ctx, art.streak, x, y); }
-    }
-    ctx.globalAlpha = 1;
+  for (const f of d.foes) if (sees(f.x, f.y, FOE[f.kind].r * 2.6)) drawFoe(ctx, f, art.foes[f.kind], t);
+  for (const o of d.shots) {
+    ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(Math.atan2(o.vy, o.vx));
+    put(ctx, o.bad ? art.ink : art.bolt); ctx.restore();
   }
+  for (const o of d.hazards) if (o.kind === 'mud' && sees(o.x, o.y, 200)) putAt(ctx, art.mud, o.x + Math.sin(o.t * 0.4) * 16, o.y + Math.cos(o.t * 0.5) * 12, 1 + Math.sin(o.t * 0.6) * 0.06);
 
   putAt(ctx, art.halo, d.x, d.y);
-  ctx.globalAlpha = d.y < 120 ? d.y / 120 : 1;
-  putAt(ctx, v.haze, d.x, d.y);
+  // The murk hides far things in daylight; in the deep the dark does that alone
+  const haze = (!cave && d.y < 120 ? d.y / 120 : 1) * Math.max(0, 1 - Math.max(0, dark - 0.5) * 2.2);
+  if (haze > 0.02) { ctx.globalAlpha = haze; putAt(ctx, v.haze, d.x, d.y); }
+  if (dark > 0.02) { ctx.globalAlpha = dark; putAt(ctx, v.dark, d.x, d.y); }
+  if (dark > 0.25) drawLights(ctx, d, art, Math.min(1, (dark - 0.2) * 1.5), sees);
   ctx.globalAlpha = 1;
+  for (const f of d.foes) { // clear warning before every attack
+    if (f.state !== 'warn' || !sees(f.x, f.y, 200)) continue;
+    const k = FOE[f.kind], grow = Math.min(1, f.t / k.warn);
+    ctx.globalAlpha = 0.35 + 0.65 * grow; putAt(ctx, art.warn, f.x, f.y, (k.r / 58) * (1.9 - 0.5 * grow)); putAt(ctx, art.alarm, f.x, f.y - k.r - 14, k.boss ? 1.6 : 1); ctx.globalAlpha = 1;
+  }
 
   // Sky and waves, in front of the haze
-  if (top < 20) {
+  if (top < 20 && !cave) {
     ctx.beginPath();
     ctx.moveTo(left - 20, top - 5);
     for (let x = left - 20; x <= right + 20; x += 20) ctx.lineTo(x, Math.sin(x / 46 + t * 1.5) * 4.5 + Math.sin(x / 19 - t * 1.4) * 2.2);
@@ -497,34 +573,106 @@ export function drawDive(ctx: Ctx, d: Dive, v: View, w: number, h: number, dt: n
   }
   const reach = d.reach && { x: d.reach.x - d.x, y: d.reach.y - d.y, ago: d.t - d.reach.t };
   const pose = swim(v.body, {
-    t, vx: d.vx, vy: d.vy, ix: d.ix, iy: d.iy, surface: d.y < 40, air: d.air / d.maxAir, hurt: d.t - d.hurtAt, reach,
+    t, vx: d.vx, vy: d.vy, ix: d.ix, iy: d.iy, surface: !cave && d.y < 40, air: d.air / d.maxAir, hurt: d.t - d.hurtAt, reach,
     lamp: d.gear.light > 1 && !d.gear.alt?.light, armed: d.gear.weapon > 0,
+    blow: d.swing && { x: d.swing.x - d.x, y: d.swing.y - d.y, ago: d.t - d.swing.t },
   }, dt);
   const lean = (pose.turn * Math.PI) / 180, mid = 16 * DIVER_SCALE; // the middle of the body, not of the spine, is at (x, y)
   ctx.save();
   ctx.translate(d.x + Math.sin(lean) * mid, d.y - Math.cos(lean) * mid + Math.sin(t * 1.4) * 3);
   ctx.scale(DIVER_SCALE, DIVER_SCALE);
+  if (d.t < d.safeUntil && d.t - d.hurtAt < 1.1) ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 30);
   drawDiver(ctx, v.diver, pose);
   ctx.restore();
+  const cut = d.swing ? t - d.swing.t : 1;
+  if (d.swing && cut < 0.18) {
+    ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(Math.atan2(d.swing.y - d.y, d.swing.x - d.x)); ctx.translate(34 + cut * 160, 0); ctx.globalAlpha = 1 - cut / 0.18;
+    putAt(ctx, art.slash, 0, 0, 0.55 + cut * 2); ctx.restore();
+  }
+  if (d.gear.computer > 3) drawPointers(ctx, d, art, left, top, right, bottom);
 
   ctx.restore();
 
-  // Red edges while drowning
-  if (d.air <= 0 && !d.over) {
-    ctx.globalAlpha = 0.5 + 0.35 * Math.sin(t * 6);
+  // Red edges: no air, too deep, or just hurt
+  const pain = Math.max(d.air <= 0 ? 0.5 + 0.35 * Math.sin(t * 6) : 0, d.pressed > 0 ? 0.4 + 0.45 * d.pressed + 0.15 * Math.sin(t * 5) : 0, 0.9 - (t - d.hurtAt) * 2.2);
+  if (pain > 0.02 && !d.over) {
+    ctx.globalAlpha = Math.min(1, pain);
     ctx.drawImage(art.danger.page, art.danger.sx, art.danger.sy, art.danger.sw, art.danger.sh, 0, 0, w, h);
-    ctx.globalAlpha = 1;
+  }
+  const fresh = 1 - (t - d.moved) / 0.7; // black for a moment when going in or out of a cave
+  if (fresh > 0) { ctx.globalAlpha = Math.min(1, fresh * 1.3); ctx.drawImage(art.black.page, art.black.sx + 4, art.black.sy + 4, 4, 4, 0, 0, w, h); }
+  ctx.globalAlpha = 1;
+}
+
+/** Shows how long something still has to be held. */
+function ring(ctx: Ctx, x: number, y: number, part: number) {
+  ctx.fillStyle = vivid('#050B0F', 0.7);
+  ctx.beginPath();
+  ctx.arc(x, y, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = vivid('#D8D3C4');
+  ctx.lineWidth = 3.5;
+  ctx.lineCap = 'butt';
+  ctx.beginPath();
+  ctx.arc(x, y, 11, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, part));
+  ctx.stroke();
+}
+
+function drawCave(ctx: Ctx, d: Dive, art: Common, left: number, top: number, right: number, bottom: number) {
+  const { cols, rows, zone } = d.cave!, b = art.black;
+  ctx.drawImage(b.page, b.sx + 4, b.sy + 4, 4, 4, left, top, right - left, bottom - top + 1);
+  for (let r = Math.max(0, Math.floor(top / CELL)); r < rows && r * CELL < bottom; r++) for (let c = Math.max(0, Math.floor(left / CELL)); c < cols && c * CELL < right; c++) {
+    const s = art.caveBack[zone];
+    ctx.drawImage(s.page, s.sx, s.sy, s.sw, s.sh, c * CELL, r * CELL, CELL + 1, CELL + 1);
   }
 }
+
+/** Everything with its own light stays visible in the dark. */
+function drawLights(ctx: Ctx, d: Dive, art: Common, strong: number, sees: (x: number, y: number, m: number) => boolean) {
+  const glow = (color: string, x: number, y: number, r: number, a = 0.8) => { ctx.globalAlpha = strong * a; putAt(ctx, art.lights[color], x, y, r / 50); };
+  for (const l of d.ledges) {
+    if (l.zone < 4 || l.shape < 0 || !sees((l.x1 + l.x2) / 2, l.y, 160)) continue;
+    for (let i = 0; i < 2; i++) {
+      const o = DECOR_LIGHT[`${l.zone}/${(l.look >> i) % 2}`], s = 0.62 + ((l.look >> i) % 4) * 0.1;
+      glow(o[3], (l.x1 + l.x2) / 2 + ((((l.look * (i + 3)) % 97) / 97) * 2 - 1) * ((l.x2 - l.x1) / 2), l.y - l.r + 5 + o[1] * s, o[2] * s, 0.55);
+    }
+  }
+  for (const o of d.loot) if (!o.taken && sees(o.x, o.y, 40)) glow('#C9A24A', o.x, o.y, 22, 0.42);
+  for (const o of d.chests) if (!o.open && sees(o.x, o.y, 60)) glow(o.blue ? '#6FC3F2' : '#C9A24A', o.x, o.y, 44, 0.5);
+  for (const p of d.props) if (sees(p.x, p.y, 80)) glow(p.kind === 'pocket' || p.kind === 'exit' ? '#BFE8F0' : p.kind === 'drawing' ? '#D8B07A' : '#C9A24A', p.x, p.y, p.used ? 24 : 58, p.used ? 0.3 : 0.6);
+  for (const h of d.hazards) if (h.kind === 'vent' && sees(h.x, h.y, 120)) glow('#E0602A', h.x, h.y - 30, ventState(h) === 'blow' ? 120 : 34);
+  if (!d.cave) for (const m of CHECKPOINTS) if (sees(ROPE_X, yAtDepth(m), 100)) glow('#E0A040', ROPE_X, yAtDepth(m) - 22, d.unlocked.includes(m) ? 90 : 34);
+  for (const f of d.foes) {
+    const a = art.foes[f.kind];
+    if (!a.art.lights || !sees(f.x, f.y, 260)) continue;
+    for (const [x, y, r, color] of a.art.lights) glow(color, f.x + x * a.k * f.dir, f.y + y * a.k, r * a.k * (1 + 0.12 * Math.sin(d.t * 3 + x)));
+  }
+}
+
+/** Arrows at the edge of the screen from the better computers: creatures (4), loot (5), rare loot and bosses (6). */
+function drawPointers(ctx: Ctx, d: Dive, art: Common, left: number, top: number, right: number, bottom: number) {
+  const { computer } = d.gear, cx = (left + right) / 2, cy = (top + bottom) / 2, far = 1100;
+  const show = (o: { x: number; y: number }, kind: keyof Common['pointer'], reach = far) => {
+    const dx = o.x - cx, dy = o.y - cy;
+    if (Math.hypot(dx, dy) > reach || (o.x > left && o.x < right && o.y > top && o.y < bottom)) return;
+    const k = Math.min((right - left) / 2 - 16, 1e9) / Math.max(1, Math.abs(dx)), m = ((bottom - top) / 2 - 150) / Math.max(1, Math.abs(dy)), q = Math.min(k, m);
+    ctx.save(); ctx.translate(cx + dx * q, cy + dy * q); ctx.rotate(Math.atan2(dy, dx)); putAt(ctx, art.pointer[kind], 0, 0, kind === 'boss' ? 1.7 : 1.1); ctx.restore();
+  };
+  for (const f of d.foes) if (!FOE[f.kind].boss) show(f, 'foe', 700); else if (computer > 5) show(f, 'boss', 3000);
+  if (computer > 4) for (const o of d.loot) if (!o.taken) { const rare = LOOT_BY_ID[o.id].rarity > 1; show(o, rare && computer > 5 ? 'rare' : 'loot', rare && computer > 5 ? 2200 : 700); }
+  if (computer > 4) for (const o of d.chests) if (!o.open) show(o, 'loot');
+}
+
 // ---------- Home: a wreck in a storm ----------
 
 export const WAVE = 180; // the waves repeat after this many points
 
 /** Heavy sky, a cold gap of light behind the diver and a dead ship on the horizon. */
-export function drawStorm(c: SkCanvas, w: number, h: number, sea: number) {
+export function drawStorm(c: SkCanvas, w: number, h: number, sea: number, calm = 0) {
   c.drawRect(rect(0, 0, w, h), grad(0, 0, 0, sea, ['#0C151A', '#22343A', '#5B7073'], [0, 0.45, 1]));
   c.drawCircle(w * 0.42, sea * 0.62, w * 0.75, radial(w * 0.42, sea * 0.62, w * 0.75, ['#A9BDB955', '#A9BDB922', '#A9BDB900'], [0, 0.45, 1]));
-  for (let i = 0; i < 30; i++) {
+  if (calm > 0) c.drawRect(rect(0, 0, w, sea), grad(0, 0, 0, sea, ['#1E3A4600', '#C98A5A', '#F0C890'], [0, 0.7, 1]).copy()), c.drawRect(rect(0, 0, w, sea), fill('#16252B', 0.9 - calm * 0.6)); // dawn breaks as the bosses fall
+  for (let i = 0; i < 30 - calm * 18; i++) {
     const y = chance(i + 3) * sea * 0.62 - 30, k = w * (0.3 + chance(i * 2) * 0.35);
     c.drawOval(rect(chance(i) * w * 1.2 - k * 0.6, y, k, 24 + chance(i * 3) * 44), soft(i % 4 ? '#0B1318' : '#6F8285', 14, 0.34));
   }
@@ -552,6 +700,19 @@ export function drawDeck(c: SkCanvas, w: number, h: number) {
     c.drawPath(shape(`M0 24 H${w} M${w * 0.27} 24 V${h} M${w * 0.73} 24 V${h}`), line('#070C0F', 2)); c.drawPath(shape(`M0 25.6 H${w} M${w * 0.27 + 1.6} 26 V${h} M${w * 0.73 + 1.6} 26 V${h}`), line('#6E7B80', 0.8, 0.5));
     for (let x = 12; x < w; x += 24) { c.drawCircle(x + 0.6, 13, 2.6, fill('#05090B')); c.drawCircle(x, 12.2, 2.1, fill('#7C898B')); }
   } });
+}
+
+/** One lamp post on the deck for every beaten boss, and crates of what was brought up. */
+export function drawLamps(c: SkCanvas, w: number, n: number) {
+  const spots = [0.07, 0.93, 0.2, 0.8, 0.32, 0.68];
+  for (let i = 0; i < n; i++) {
+    const x = w * spots[i], tall = 104 - (i >> 1) * 22;
+    c.drawCircle(x, -tall, 34, radial(x, -tall, 34, ['#F6C86088', '#F6C86000']));
+    c.drawPath(shape(`M${x} 2 V${-tall + 8}`), line('#05090B', 6)); c.drawPath(shape(`M${x} 2 V${-tall + 8}`), line('#59656A', 3.4));
+    c.drawRRect(round(x - 7, -tall - 9, 14, 18, 2), fill('#0B1012')); c.drawRRect(round(x - 4.6, -tall - 6, 9.2, 12, 1), grad(0, -tall - 6, 0, -tall + 6, ['#FBE9B0', '#D08A2E']));
+  }
+  if (n > 2) solid(c, `M${w * 0.84} -26 H${w * 0.84 + 34} V3 H${w * 0.84} Z`, '#4A3626', 6, { lit: 0.6, inside: () => c.drawPath(shape(`M${w * 0.84} -12 h34`), line('#17100A', 2)) });
+  if (n > 4) solid(c, `M${w * 0.1} -34 H${w * 0.1 + 40} V3 H${w * 0.1} Z`, '#8A6B36', 6, { light: '#F1DDA6', lit: 0.8, inside: () => c.drawPath(shape(`M${w * 0.1} -16 h40 M${w * 0.1 + 20} -34 v37`), line('#2A1E0C', 2)) });
 }
 
 export function drawRain(c: SkCanvas) {

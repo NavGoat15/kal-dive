@@ -15,8 +15,7 @@ export const RARITY = [
   { name: 'Mythic', color: '#B8403E' },
 ];
 
-// Highest gear level the market sells in this version of the game.
-export const MAX_GEAR_LEVEL = 2;
+export const MAX_GEAR_LEVEL = 6;
 export const SELL_BACK = 0.4;
 
 interface GearSlot {
@@ -27,20 +26,20 @@ interface GearSlot {
   unit: string;
 }
 
-const SHARED = [12, 50, 200, 750, 2600, 11000];
-const CHEAP = [8, 35, 140, 525, 1800, 7700];
+const SHARED = [12, 65, 250, 940, 3450, 17600];
+const CHEAP = [8, 46, 175, 655, 2400, 12300];
 
 export const GEAR: Record<Slot, GearSlot> = {
   suit: {
     label: 'Suit',
     names: ['Old Gray Swimsuit', 'Shorty Wetsuit', '7mm Full Wetsuit', 'Drysuit', 'Atmospheric Diving Suit', 'Leviathan Exosuit'],
-    prices: [0, 100, 400, 1500, 5200, 22000],
+    prices: [0, 100, 520, 1900, 6500, 29300],
     values: [100, 100, 140, 200, 280, 400, 560], unit: '',
   },
   breathing: {
     label: 'Breathing',
     names: ['Snorkel', 'Pony Bottle', 'Single Tank + Regulator', 'Twin Tanks', 'Trimix Tank Set', 'Closed-Circuit Rebreather'],
-    prices: [18, 75, 300, 1125, 3900, 16500],
+    prices: [18, 98, 375, 1400, 5200, 26400],
     values: [25, 35, 60, 100, 150, 210, 300], unit: ' s',
   },
   mask: {
@@ -61,7 +60,7 @@ export const GEAR: Record<Slot, GearSlot> = {
   weapon: {
     label: 'Weapon',
     names: ['Dive Knife', 'Pole Spear', 'Band Speargun', 'Pneumatic Speargun', 'Shock Lance', 'Leviathan Harpoon'],
-    prices: [15, 60, 240, 900, 3100, 13200], values: [2, 8, 18, 40, 90, 200, 450], unit: '',
+    prices: [15, 78, 300, 1100, 4100, 21100], values: [2, 8, 18, 40, 90, 200, 450], unit: '',
   },
   buoyancy: {
     label: 'Buoyancy',
@@ -71,7 +70,7 @@ export const GEAR: Record<Slot, GearSlot> = {
   bag: {
     label: 'Bag',
     names: ['Mesh Bag', 'Catch Bag', 'Lift Bag', 'Salvage Crate', 'Cargo Sled', 'Cargo Drone'],
-    prices: [10, 40, 160, 600, 2100, 8800], values: [4, 8, 12, 16, 20, 25, 30], unit: '',
+    prices: [10, 52, 200, 750, 2800, 14100], values: [4, 8, 12, 16, 20, 25, 30], unit: '',
   },
   gloves: {
     label: 'Gloves',

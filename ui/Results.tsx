@@ -4,14 +4,18 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LOOT_BY_ID, LOOT_RARITY } from '../data/loot';
 import { itemOf, RARITY, samePiece } from '../data/gear';
 import { bagValue, type Dive } from '../game/dive';
-import { equip, type Save } from '../game/save';
-import { Button, C, Card, Coins, GearIcon, ItemIcon, T } from './kit';
+import { isDone, levelOf, progress, sideNow, storyNow } from '../game/quests';
+import { diveXp, equip, type Save } from '../game/save';
+import { Button, C, Card, Coins, GearIcon, ItemIcon, Meter, T } from './kit';
 
-export function Results({ dive, save, setSave, onMarket, onAgain, onHome }: { dive: Dive; save: Save; setSave: (s: Save) => void; onMarket: () => void; onAgain: () => void; onHome: () => void }) {
+export function Results({ dive, before, save, setSave, onMarket, onAgain, onQuests, onHome }: { dive: Dive; before: Save; save: Save; onQuests: () => void; setSave: (s: Save) => void; onMarket: () => void; onAgain: () => void; onHome: () => void }) {
   const inset = useSafeAreaInsets();
   const counts = new Map<string, number>();
   for (const id of dive.bag) counts.set(id, (counts.get(id) ?? 0) + 1);
   const rescued = dive.over === 'rescued';
+  const story = storyNow(save), level = levelOf(save.xp);
+  // Quests this dive moved forward
+  const moved = [story, ...sideNow(save)].filter((q) => q && progress(save, q.key) > progress(before, q.key)).map((q) => q!).slice(0, 4);
   return (
     <View style={{ flex: 1, backgroundColor: C.page, paddingTop: inset.top + 18, paddingBottom: inset.bottom + 14 }}>
       <T bold caps size={27} style={{ textAlign: 'center' }}>{rescued ? 'You were rescued' : 'Back home safely'}</T>
@@ -22,6 +26,17 @@ export function Results({ dive, save, setSave, onMarket, onAgain, onHome }: { di
           <Card style={s.stat}><T color={C.soft}>Loot value</T><Coins n={bagValue(dive.bag)} size={22} /></Card>
           <Card style={s.stat}><T color={C.soft}>Coins</T><Coins n={dive.coins} size={22} /></Card>
         </View>
+        <Card style={{ gap: 6 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><T bold>Diver level {level.level}</T><T bold color="#8FC4CC">+{diveXp(before, dive)} XP</T></View>
+          <Meter part={level.have / level.need} color="#5E9AA6" />
+        </Card>
+        {moved.map((q) => (
+          <Card key={q.id} style={[s.item, isDone(save, q) && { borderColor: C.main }]}>
+            <View style={{ flex: 1 }}><T bold size={13} color={C.soft}>Quest</T><T bold size={16}>{q.goal}</T></View>
+            {isDone(save, q) ? <Button kind="main" title="Reward" onPress={onQuests} /> : <T bold color="#E9C48C">{Math.min(q.need, progress(save, q.key))} of {q.need}</T>}
+          </Card>
+        ))}
+        {save.news.map((n, i) => <Card key={`n${i}`} style={s.item}><ItemIcon id={n.id} size={40} /><T style={{ flex: 1 }}>Sold at the market while you were diving</T><Coins n={n.coins} /></Card>)}
         {dive.gearFound.map((g) => {
           const at = save.spares.findIndex((x) => samePiece(x, g));
           return (

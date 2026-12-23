@@ -6,6 +6,7 @@ import type { GearLevels, GearPiece, Slot } from '../data/gear';
 import { HAIR_COLORS, SKINS, type Look } from '../data/looks';
 import { drawBackHair, drawFace } from './face';
 import { BONE, fill, grad, line, radial, rect, round, shape, soft, solid, stain, STEEL, wear } from './pen.ts';
+import { DEEP, DEEP_AT, METAL, suitChest, suitShoulder } from './deepgear.ts';
 import { Atlas, put, vivid, type Box, type Ctx, type Sprite } from './sprites';
 
 const RUBBER = '#1C262B', LEATHER = '#4A3324', BRASS = '#8A6B36', CLOTH = '#5F6766', GUN = '#4D5A60';
@@ -41,21 +42,27 @@ const HIPS = {
   girl: 'M-11.4 -5 C-15 3 -18 12 -17 22 C-10 31 9 31 15 22 C17 12 14.5 3 11.8 -5 C7 -9 -7 -9 -11.4 -5 Z',
 };
 
-const SUITS = [
-  { base: CLOTH, light: '#8E9794', dark: '#262C2D' }, // worn gray undersuit
-  { base: '#22343B', light: '#54707A', dark: '#0A1318' }, // shorty wetsuit with steel plates
+const SUITS = [ // `plate` = the armor strapped over it
+  { base: CLOTH, light: '#8E9794', dark: '#262C2D', plate: GUN }, // worn gray undersuit
+  { base: '#22343B', light: '#54707A', dark: '#0A1318', plate: GUN }, // shorty wetsuit with steel plates
+  { base: '#1A2A38', light: '#5A86A8', dark: '#080F16', plate: METAL[0].main }, // thick full wetsuit
+  { base: '#231F2C', light: '#7A6C94', dark: '#0B0910', plate: METAL[1].main }, // drysuit
+  { base: '#3A3426', light: '#A9966A', dark: '#14110A', plate: METAL[2].main }, // atmospheric suit
+  { base: '#1E1416', light: '#8E4A3E', dark: '#090506', plate: METAL[3].main }, // Leviathan exosuit
 ];
-const suitOf = (lv: number) => SUITS[Math.min(lv, 2) - 1];
+const suitOf = (lv: number, tint = 0) => { const s = SUITS[lv - 1], t = TINTS[tint]; return t ? { ...s, base: t[0], light: t[1], dark: t[2] } : s; };
 
+// Suit colors earned with quests: they change the cloth, never the armor.
+const TINTS: ([string, string, string] | null)[] = [null, ['#2E4238', '#7FA08C', '#0C1410'], ['#4A2A2C', '#A86A64', '#170B0C'], ['#24384E', '#6E9AC4', '#0A121C'], ['#46402E', '#A99C74', '#15130C'], ['#3A2A4A', '#9474B8', '#120C18'], ['#0E1114', '#5A646A', '#040506']];
 /** A steel plate strapped over the suit. */
-function plate(c: SkCanvas, svg: string, spots: [number, number][] = [], seed = 1) {
+function plate(c: SkCanvas, svg: string, spots: [number, number][] = [], seed = 1, hex = GUN) {
   c.save(); c.translate(1, 1.4); c.drawPath(shape(svg), soft('#030608', 1.2, 0.7)); c.restore();
-  solid(c, svg, GUN, 5, { lit: 0.75, inside: () => { stain(c, [[6, -16, 7], [-9, -30, 5]], '#7A4526', 0.4); wear(c, [-22, -48, 44, 60], 34, '#B9C6C7', seed, 0.4, 0.8); wear(c, [-22, -48, 44, 60], 22, '#0A0F12', seed + 3, 0.5, 0.8); } });
+  solid(c, svg, hex, 5, { lit: 0.75, inside: () => { stain(c, [[6, -16, 7], [-9, -30, 5]], '#7A4526', 0.4); wear(c, [-22, -48, 44, 60], 34, '#B9C6C7', seed, 0.4, 0.8); wear(c, [-22, -48, 44, 60], 22, '#0A0F12', seed + 3, 0.5, 0.8); } });
   rivets(c, spots, 0.95);
 }
 
 function chest(c: SkCanvas, gear: GearLevels, look: Look) {
-  const skin = SKINS[look.skin], s = suitOf(gear.suit), body = CHEST[look.body];
+  const skin = SKINS[look.skin], s = suitOf(gear.suit, look.tint), body = CHEST[look.body];
   const girl = look.body === 'girl';
   // Neck
   flesh(c, girl ? 'M-5 -40 C-5 -50 -6 -56 -5 -62 H7 C7 -55 8 -50 9 -42 Z' : 'M-9 -40 C-7 -48 -7.5 -56 -6 -62 H8 C8.5 -55 10 -50 13 -42 Z', skin.base, skin.light, skin.shade, 9);
@@ -77,21 +84,22 @@ function chest(c: SkCanvas, gear: GearLevels, look: Look) {
     c.save();
     c.clipPath(shape(body), ClipOp.Intersect, true);
     c.drawPath(shape('M-14 -4 C-6 1 6 1 14 -4 M-13 1 C-6 5 6 5 13 1'), soft('#04080A', 1, 0.6, 1.6));
-    plate(c, 'M-17 -38 C-8 -43 9 -43 18 -37 C20 -28 17 -20 13 -15 L3 -11 L-10 -15 C-16 -22 -18 -30 -17 -38 Z', [[-13, -36], [14, -35], [-9, -18], [10, -18], [3, -13.5]], 5);
+    plate(c, 'M-17 -38 C-8 -43 9 -43 18 -37 C20 -28 17 -20 13 -15 L3 -11 L-10 -15 C-16 -22 -18 -30 -17 -38 Z', [[-13, -36], [14, -35], [-9, -18], [10, -18], [3, -13.5]], 5, s.plate);
     c.drawPath(shape('M2 -41 L3 -12 M-15 -27 C-6 -23 10 -23 17 -27'), line('#0B1215', 1.1, 0.8));
-    plate(c, 'M-9 -11 L12 -11 L10 -4 L-7 -4 Z', [], 8);
+    plate(c, 'M-9 -11 L12 -11 L10 -4 L-7 -4 Z', [], 8, s.plate);
+    if (gear.suit > 2) suitChest(c, gear.suit);
     c.restore();
     c.drawPath(shape('M-8 -48 C-4 -44 6 -44 10 -48'), line('#0D161A', 3.4));
   }
   if (hasTank(gear)) c.drawPath(shape('M-15 -44 C-12 -30 -12 -14 -14 0 M14 -46 C17 -32 16 -14 12 0'), line('#15191A', 3.2)), c.drawPath(shape('M-15.6 -44 C-12.8 -30 -12.8 -14 -14.8 0 M13.3 -46 C16.2 -32 15.2 -14 11.2 0'), line('#4B5557', 0.8, 0.8)), c.drawRRect(round(12.6, -26, 5.4, 5, 0.8), fill('#7C898B'));
-  if (gear.buoyancy > 0 && gear.alt?.buoyancy) second(c, 'buoyancy', art(gear.buoyancy));
-  else if (gear.buoyancy > 1) vest(c);
-  if (gear.light === 1 || (gear.light > 1 && gear.alt?.light)) at(c, 13, gear.light > 1 ? -28 : -30, 8, gear.light > 1 ? 0.9 : 1, () => lightPiece(c, art(gear.light), gear.alt?.light));
-  if (gear.computer > 1 && !gear.alt?.computer) { c.drawPath(shape('M-10 -44 C-12 -30 -8 -20 -3 -16'), line('#0C1113', 2)); at(c, -2, -12, 6, 0.82, () => computer(c, 2)); }
+  if (gear.buoyancy > 0 && gear.alt?.buoyancy) second(c, 'buoyancy', gear.buoyancy);
+  else if (gear.buoyancy > 2) DEEP.buoyancy(c, gear.buoyancy); else if (gear.buoyancy > 1) vest(c);
+  if (gear.light === 1 || (gear.light > 1 && gear.alt?.light)) at(c, 13, gear.light > 1 ? -28 : -30, 8, gear.light > 1 ? 0.9 : 1, () => lightPiece(c, gear.light, gear.alt?.light));
+  if (gear.computer > 1 && !gear.alt?.computer) { c.drawPath(shape('M-10 -44 C-12 -30 -8 -20 -3 -16'), line('#0C1113', 2)); at(c, -2, -12, 6, 0.82, () => computer(c, gear.computer)); }
 }
 
 function hips(c: SkCanvas, gear: GearLevels, look: Look) {
-  const s = suitOf(gear.suit);
+  const s = suitOf(gear.suit, look.tint);
   flesh(c, HIPS[look.body], s.base, s.light, s.dark, 17, 'M-10 14 C-4 20 6 20 12 14');
   if (gear.suit === 1) { c.save(); c.clipPath(shape(HIPS[look.body]), ClipOp.Intersect, true); wear(c, [-18, -8, 36, 38], 30, '#2B3030', 9, 0.35, 0.7); c.restore(); c.drawPath(shape('M-13.6 -2 C-6 2 7 2 14 -2'), line('#2B3030', 1.4)); }
   if (gear.buoyancy === 1 && !gear.alt?.buoyancy) belt(c, 1);
@@ -100,16 +108,16 @@ function hips(c: SkCanvas, gear: GearLevels, look: Look) {
 
 /** The chest and hips seen from behind: shown for a moment while the diver rolls over. */
 function bodyBack(c: SkCanvas, gear: GearLevels, look: Look) {
-  const skin = SKINS[look.skin], s = suitOf(gear.suit);
+  const skin = SKINS[look.skin], s = suitOf(gear.suit, look.tint);
   const k = look.body === 'girl' ? 0.86 : 1;
   flesh(c, 'M-7 -40 C-6 -48 -6 -56 -6 -62 H6 C6 -56 6 -48 7 -40 Z', skin.shade, skin.base, skin.shade, 7);
   c.save(); c.scale(k, 1);
   flesh(c, 'M-15 4 C-17 -8 -24 -22 -25 -36 C-24 -44 -14 -47 -7 -48 H7 C14 -47 24 -44 25 -36 C24 -22 17 -8 15 4 L17 22 C10 31 -10 31 -17 22 Z', s.base, s.light, s.dark, 25, 'M-10 -36 C-5 -28 -5 -22 -8 -16 M10 -36 C5 -28 5 -22 8 -16 M0 -40 V6 M-1 14 V27');
   c.drawPath(shape('M-16 4 C-6 7 6 7 16 4'), line('#12181B', 5));
-  if (gear.suit > 1) plate(c, 'M-19 -40 C-8 -45 8 -45 19 -40 L14 -22 L0 -12 L-14 -22 Z', [[-15, -38], [15, -38], [0, -15]], 4);
+  if (gear.suit > 1) plate(c, 'M-19 -40 C-8 -45 8 -45 19 -40 L14 -22 L0 -12 L-14 -22 Z', [[-15, -38], [15, -38], [0, -15]], 4, s.plate);
   if (gear.buoyancy > 1 && !gear.alt?.buoyancy) solid(c, 'M-18 -42 C-8 -46 8 -46 18 -42 C22 -26 20 -10 13 -2 C6 3 -6 3 -13 -2 C-20 -10 -22 -26 -18 -42 Z', '#33464A', 7);
   c.restore();
-  if (hasTank(gear)) at(c, 0, -20, 0, 1, () => bottle(c, art(gear.breathing), gear.alt?.breathing));
+  if (hasTank(gear)) at(c, 0, -20, 0, 1, () => bottle(c, gear.breathing, gear.alt?.breathing));
 }
 
 function headBack(c: SkCanvas, gear: GearLevels, look: Look) {
@@ -213,10 +221,11 @@ const SECOND: Record<Exclude<Slot, 'suit'>, [(c: SkCanvas) => void, (c: SkCanvas
     },
   ],
 };
-const second = (c: SkCanvas, slot: Exclude<Slot, 'suit'>, lv: number) => SECOND[slot][lv - 1](c);
+const second = (c: SkCanvas, slot: Exclude<Slot, 'suit'>, lv: number) => (lv > 2 ? DEEP[slot](c, lv, true) : SECOND[slot][lv - 1](c));
 
 const foot: Piece = (c, lv, alt) => {
   if (alt) return second(c, 'fins', lv);
+  if (lv > 2) return DEEP.fins(c, lv);
   if (lv === 1) {
     // Old rubber sea boots
     solid(c, 'M-7.6 -16 C-3 -18.5 4 -18.5 7.4 -16 L7.4 -4 C13 -2 21 -1 24.5 3 C26 5 26 7 25.4 8.4 H-8.4 C-9.6 2 -8.6 -8 -7.6 -16 Z', '#2B3437', 5, { lit: 0.6, inside: () => { c.drawPath(shape('M-9 -9 C-3 -7 4 -7 9 -9 M7 -3 C5 1 6 5 8 8'), line('#0B1012', 1.2)); stain(c, [[2, 5, 6], [19, 4, 4]], '#5A4632', 0.5); wear(c, [-9, -16, 34, 24], 26, '#7C898B', 3, 0.4, 0.7); } });
@@ -236,6 +245,7 @@ function bareFoot(c: SkCanvas, look: Look) {
 const GLOVE = 'M-5 -5 C-2 -6.4 3 -6.4 5 -4.6 C6.6 1 6.4 7 5 11 C4 15 0.6 16.4 -1.6 14.6 C-3 12.4 -3 9.6 -3.4 7.4 C-6 8.4 -7.6 6.4 -6.8 3.4 C-6.4 0 -6 -3 -5 -5 Z';
 function hand(c: SkCanvas, lv: number, look?: Look, alt?: boolean) {
   if (alt && lv > 0) return second(c, 'gloves', lv);
+  if (lv > 2) return DEEP.gloves(c, lv);
   const skin = SKINS[look?.skin ?? 'light'];
   if (lv === 0) { solid(c, GLOVE, skin.base, 3.4, { light: skin.light, lit: 0.45, inside: () => c.drawPath(shape('M1 6 C0.8 9 0.6 12 0.4 15 M3.4 5.6 C3.4 9 3 12 2.4 14 M-3.4 7 C-3 4 -2 2 -1 1'), soft('#06080B', 0.4, 0.55, 0.8)) }); return; }
   if (lv === 1) {
@@ -268,6 +278,7 @@ function vest(c: SkCanvas) {
 
 const bagPiece: Piece = (c, lv, alt) => {
   if (alt) return second(c, 'bag', lv);
+  if (lv > 2) return DEEP.bag(c, lv);
   if (lv === 1) {
     // Net bag, half torn
     const net = 'M-9 -4 C-14 8 -12 24 -1 27 C11 27 14 9 9 -4 Z';
@@ -283,6 +294,7 @@ const bagPiece: Piece = (c, lv, alt) => {
 
 const bottle: Piece = (c, lv, alt) => {
   if (alt) return second(c, 'breathing', lv);
+  if (lv > 2) return DEEP.breathing(c, lv);
   // Scratched steel tank on the back
   solid(c, 'M-7.6 -18 C-7.6 -25 -4 -27 0 -27 C4 -27 7.6 -25 7.6 -18 V23 C7.6 26 5 27 0 27 C-5 27 -7.6 26 -7.6 23 Z', '#56645F', 6, { lit: 0.75, inside: () => { c.drawRect(rect(-9, -12, 18, 5), fill('#6E3D24')); stain(c, [[4, 14, 6], [-4, -20, 5]], '#6E3D24', 0.45); wear(c, [-8, -26, 16, 52], 40, '#B9C6C7', 4, 0.4, 0.8); } });
   c.drawPath(shape('M-8 2 H8 M-8 15 H8'), line('#14191B', 2.6));
@@ -304,6 +316,7 @@ const mouthpiece: Piece = (c, lv) => {
 
 const maskPiece: Piece = (c, lv, alt) => {
   if (alt) return second(c, 'mask', lv);
+  if (lv > 2) return DEEP.mask(c, lv);
   if (lv === 1) {
     // Brass work goggles, fogged and cracked
     c.drawPath(shape('M-38 -10 C-28 -6 -18 -4 -10 -3'), line('#1E1610', 6)); c.drawPath(shape('M-38 -12 C-28 -8 -18 -6 -10 -5'), line('#6A5138', 1.4));
@@ -324,6 +337,7 @@ const maskPiece: Piece = (c, lv, alt) => {
 
 const lightPiece: Piece = (c, lv, alt) => {
   if (alt) return second(c, 'light', lv);
+  if (lv > 2) return DEEP.light(c, lv);
   if (lv === 1) {
     c.drawCircle(0, 4, 17, radial(0, 4, 17, ['#B9C46A88', '#B9C46A2A', '#B9C46A00']));
     c.drawRRect(round(-2.2, -5, 4.4, 16, 2), fill('#C6CC84')); c.drawRRect(round(-1, -4, 1.4, 14, 0.6), fill('#F1F2CE')); c.drawRRect(round(-2.8, -7, 5.6, 4, 0.8), fill('#2A3335')); c.drawRRect(round(-2.8, 8.6, 5.6, 3, 0.8), fill('#2A3335'));
@@ -337,6 +351,7 @@ const lightPiece: Piece = (c, lv, alt) => {
 
 const weapon: Piece = (c, lv, alt) => {
   if (alt) return second(c, 'weapon', lv);
+  if (lv > 2) return DEEP.weapon(c, lv);
   // Held at (0, 0), pointing up
   if (lv === 1) {
     solid(c, 'M-2.8 -4 L-3 -20 C-2.6 -26 0 -31 2.4 -33 C3.4 -26 3.2 -14 2.8 -4 Z', '#8D999B', 2.6, { lit: 0.9, inside: () => { c.drawPath(shape('M0.6 -28 L0.4 -6'), line('#3A4548', 1)); stain(c, [[0, -10, 3]], '#7A4526', 0.6); wear(c, [-3, -30, 6, 26], 10, '#E2EAE8', 3, 0.6, 0.5); } });
@@ -351,6 +366,7 @@ const weapon: Piece = (c, lv, alt) => {
 
 const computer: Piece = (c, lv, alt) => {
   if (alt) return second(c, 'computer', lv);
+  if (lv > 2) return DEEP.computer(c, lv);
   if (lv === 1) {
     c.drawRRect(round(-7, -2.2, 14, 4.4, 1), fill('#1E1610')); c.drawCircle(0, 0, 5.4, fill('#0F0B07')); c.drawCircle(0, 0, 4.8, grad(-4, -4, 4, 4, ['#C2A264', '#5A4420'])); c.drawCircle(0, 0, 3.6, fill(BONE)); c.drawLine(0, 0, 1.8, -2, line('#7A1F18', 0.9)); c.drawPath(shape('M-2.6 0 h0.8 M0 -2.6 v0.8 M1.9 0.4 h0.7'), line('#1B1512', 0.6));
   } else {
@@ -362,17 +378,18 @@ const computer: Piece = (c, lv, alt) => {
 /** Everything worn on the head, in head units. */
 function head(c: SkCanvas, gear: GearLevels, look: Look, open: boolean) {
   drawFace(c, look, open, gear.breathing > 0);
-  if (gear.mask > 0) maskPiece(c, art(gear.mask), gear.alt?.mask);
-  if (gear.breathing > 0) mouthpiece(c, hasTank(gear) ? 2 : 1);
+  if (gear.mask > 0) maskPiece(c, gear.mask, gear.alt?.mask);
+  if (gear.breathing > 0 && !helmet(gear)) mouthpiece(c, hasTank(gear) ? 2 : 1);
 }
 
 /** Masked head for the picture on the phone's home screen. */
 export const drawIconHead = (c: SkCanvas, look: Look) => head(c, { mask: 2, breathing: 2 } as unknown as GearLevels, look, true);
 
 /** Air on the back, not just a snorkel. */
+/** Level 6 masks and the iron helmet cover the whole head. */
+const helmet = (gear: GearLevels) => gear.mask === 6 || (gear.mask === 4 && !!gear.alt?.mask);
 const hasTank = (gear: GearLevels) => gear.breathing > 1 || (gear.breathing === 1 && !!gear.alt?.breathing);
 const holdsTorch = (gear: GearLevels) => gear.light > 1 && !gear.alt?.light;
-const art = (lv: number) => Math.min(lv, 2); // drawings exist up to level 2 for now
 
 // ---------- Ready-made parts ----------
 
@@ -395,7 +412,7 @@ const TOUCHES: Record<Exclude<Slot, 'suit'>, string[]> = {
  */
 export function bakeDiver(gear: GearLevels, look: Look, res: number, like?: DiverParts, changed?: Slot): DiverParts {
   const atlas = new Atlas(res > 1.6 ? 2048 : 1024);
-  const skin = SKINS[look.skin], s = suitOf(gear.suit);
+  const skin = SKINS[look.skin], s = suitOf(gear.suit, look.tint);
   const part = (key: string, box: Box, draw: (c: SkCanvas) => void) =>
     (like && changed && changed !== 'suit' && !TOUCHES[changed].some((k) => key.startsWith(k)) && like.atlas.get(key)) || atlas.bake(key, box, res, draw);
   const thin = look.body === 'girl' ? 0.84 : 1;
@@ -418,15 +435,15 @@ export function bakeDiver(gear: GearLevels, look: Look, res: number, like?: Dive
         if (worn) { // skin below the torn hem
           c.save(); c.clipPath(shape('M-20 27 L-8 30 L-3 26 L3 31 L9 27 L20 29 V60 H-20 Z'), ClipOp.Intersect, true); flesh(c, THIGH, ...col(skin), 10, 'M2 24 C5 32 4 38 1 43 M-5 40 C-2 37 3 37 6 40'); c.restore();
           c.drawPath(shape('M-11 27 L-8 30 L-3 26 L3 31 L9 27'), line('#1B2021', 1.1)); c.save(); c.clipPath(shape(THIGH), ClipOp.Intersect, true); wear(c, [-12, -10, 24, 36], 24, '#2B3030', 5, 0.35, 0.7); c.restore();
-        } else { const p = 'M-8 6 C-3 3 5 3 9 6 L8 26 C4 30 -3 30 -7 26 Z'; plate(c, p, [[-5, 9], [6, 9], [0.6, 26]], 6); dim(c, p); c.drawPath(shape('M-11 12 C-4 15 5 15 11 12'), line('#0C1113', 2)); }
+        } else { const p = 'M-8 6 C-3 3 5 3 9 6 L8 26 C4 30 -3 30 -7 26 Z'; plate(c, p, [[-5, 9], [6, 9], [0.6, 26]], 6, s.plate); dim(c, p); c.drawPath(shape('M-11 12 C-4 15 5 15 11 12'), line('#0C1113', 2)); }
       }),
-      shin: limb('shin', SHIN, 42, worn ? skin : s, worn ? 'M-2 3 C-5 12 -4 20 -1 27 M3 4 C4 14 3 24 2 34 M-4 0 C-1 2 3 2 6 0' : '', worn ? undefined : (c) => { const p = 'M-3 1 C2 -3 8 -2 8.4 3 L6.4 28 C4 32 0 31 -1.6 28 Z'; plate(c, p, [[2.6, 3], [2.4, 26]], 7); dim(c, p); }),
-      upper: limb('upper', UPPER, 32, worn ? skin : s, 'M5 4 C2 8 -3 9 -7 7 M3 10 C1 15 1 21 2 26 M-3 12 C-4 18 -3 23 -1 27', worn ? undefined : (c) => { const p = 'M-10 -9 C-4 -14 6 -14 10.5 -8 L10 8 C4 13 -5 13 -10 8 Z'; plate(c, p, [[-6.6, 4], [6.6, 4], [0, -9]], 9); c.drawPath(shape('M-10 0 C-4 4 5 4 10 0'), line('#0B1215', 1.1, 0.8)); dim(c, p); }),
+      shin: limb('shin', SHIN, 42, worn ? skin : s, worn ? 'M-2 3 C-5 12 -4 20 -1 27 M3 4 C4 14 3 24 2 34 M-4 0 C-1 2 3 2 6 0' : '', worn ? undefined : (c) => { const p = 'M-3 1 C2 -3 8 -2 8.4 3 L6.4 28 C4 32 0 31 -1.6 28 Z'; plate(c, p, [[2.6, 3], [2.4, 26]], 7, s.plate); dim(c, p); }),
+      upper: limb('upper', UPPER, 32, worn ? skin : s, 'M5 4 C2 8 -3 9 -7 7 M3 10 C1 15 1 21 2 26 M-3 12 C-4 18 -3 23 -1 27', worn ? undefined : (c) => { const p = 'M-10 -9 C-4 -14 6 -14 10.5 -8 L10 8 C4 13 -5 13 -10 8 Z'; plate(c, p, [[-6.6, 4], [6.6, 4], [0, -9]], 9, s.plate); c.drawPath(shape('M-10 0 C-4 4 5 4 10 0'), line('#0B1215', 1.1, 0.8)); suitShoulder(c, gear.suit); dim(c, p); }),
       fore: limb('fore', FORE, 28, worn ? skin : s, 'M-1 1 C-3 8 -2 14 0 21 M3 3 C4 9 3 15 2 20', worn ? undefined : (c) => c.drawPath(shape('M-7 7 C-2 9 3 9 7 7 M-6 15 C-2 17 3 17 6 15'), line('#04080A', 1, 0.7))),
-      foot: part(`foot${far}`, [-12, -20, 94, 33], (c) => { if (gear.fins > 0) foot(c, art(gear.fins), gear.alt?.fins); else bareFoot(c, look); if (far) { const p = Skia.Paint(); p.setColor(Skia.Color('#060C10')); p.setAlphaf(0.4); p.setBlendMode(BlendMode.SrcATop); c.drawPaint(p); } }),
+      foot: part(`foot${far}`, [-12, -20, 94, 33], (c) => { if (gear.fins > 0) foot(c, gear.fins, gear.alt?.fins); else bareFoot(c, look); if (far) { const p = Skia.Paint(); p.setColor(Skia.Color('#060C10')); p.setAlphaf(0.4); p.setBlendMode(BlendMode.SrcATop); c.drawPaint(p); } }),
       hand: part(`hand${far}`, far && holdsTorch(gear) ? [-36, -14, 72, 130] : [-9, -14, 18, 32], (c) => {
-        if (far && holdsTorch(gear)) at(c, 1, 8, 0, 1, () => lightPiece(c, art(gear.light)));
-        hand(c, art(gear.gloves), look, gear.alt?.gloves);
+        if (far && holdsTorch(gear)) at(c, 1, 8, 0, 1, () => lightPiece(c, gear.light));
+        hand(c, gear.gloves, look, gear.alt?.gloves);
       }),
     };
   };
@@ -442,11 +459,11 @@ export function bakeDiver(gear: GearLevels, look: Look, res: number, like?: Dive
     head: face('head', true),
     blink: face('blink', false),
     headBack: part('headBack', headBox, (c) => { c.scale(HEAD_K, HEAD_K); headBack(c, gear, look); }),
-    backHair: ['straight', 'wavy', 'ponytail', 'locs', 'cornrows'].includes(look.hair) ? part('hair', [-19, -11, 22, 38], (c) => { c.scale(HEAD_K, HEAD_K); drawBackHair(c, look); }) : null,
-    bottle: hasTank(gear) ? part('bottle', [-13, -37, 26, 66], (c) => bottle(c, art(gear.breathing), gear.alt?.breathing)) : null,
-    bag: gear.bag > 0 ? part('bag', [-17, -15, 34, 46], (c) => bagPiece(c, art(gear.bag), gear.alt?.bag)) : null,
-    weapon: gear.weapon > 0 ? part('weapon', [-14, -102, 36, 172], (c) => weapon(c, art(gear.weapon), gear.alt?.weapon)) : null,
-    gauge: gear.computer > 0 && (gear.computer === 1 || gear.alt?.computer) ? part('gauge', [-8, -7, 16, 14], (c) => computer(c, art(gear.computer), gear.alt?.computer)) : null,
+    backHair: !helmet(gear) && ['straight', 'wavy', 'ponytail', 'locs', 'cornrows'].includes(look.hair) ? part('hair', [-19, -11, 22, 38], (c) => { c.scale(HEAD_K, HEAD_K); drawBackHair(c, look); }) : null,
+    bottle: hasTank(gear) ? part('bottle', [-13, -37, 26, 66], (c) => bottle(c, gear.breathing, gear.alt?.breathing)) : null,
+    bag: gear.bag > 0 ? part('bag', [-17, -15, 34, 46], (c) => bagPiece(c, gear.bag, gear.alt?.bag)) : null,
+    weapon: gear.weapon > 0 ? part('weapon', [-14, -102, 36, 172], (c) => weapon(c, gear.weapon, gear.alt?.weapon)) : null,
+    gauge: gear.computer > 0 && (gear.computer === 1 || gear.alt?.computer) ? part('gauge', [-8, -7, 16, 14], (c) => computer(c, gear.computer, gear.alt?.computer)) : null,
     beam: gear.light > 1 && gear.alt?.light ? part('beam', [-34, 0, 68, 110], (c) => c.drawPath(shape('M-4 2 L-30 106 H30 L4 2 Z'), grad(0, 2, 0, 104, ['#F0E2B07A', '#F0E2B000']))) : null,
   };
 }
@@ -575,14 +592,14 @@ export function drawDiver(ctx: Ctx, d: DiverParts, p: Pose) {
 const ICONS: Record<Slot, { draw: Piece; at: [number, number, number][] }> = {
   suit: { draw: (c, lv) => { const look = { body: 'guy', skin: 'light' } as Look, gear = { suit: lv } as GearLevels; const s = suitOf(lv);
     for (const x of [-7, 8]) flesh(c, `M${x - 9} 18 L${x - 8} 40 H${x + 8} L${x + 9} 18 Z`, s.base, s.light, s.dark, 16);
-    if (lv > 1) for (const x of [-20, 21]) at(c, x, -36, x < 0 ? 14 : -14, 0.9, () => { flesh(c, UPPER, s.base, s.light, s.dark, 10); plate(c, 'M-10 -9 C-4 -14 6 -14 10.5 -8 L10 8 C4 13 -5 13 -10 8 Z', [[-6, 4], [6, 4]], 9); });
+    if (lv > 1) for (const x of [-20, 21]) at(c, x, -36, x < 0 ? 14 : -14, 0.9, () => { flesh(c, UPPER, s.base, s.light, s.dark, 10); plate(c, 'M-10 -9 C-4 -14 6 -14 10.5 -8 L10 8 C4 13 -5 13 -10 8 Z', [[-6, 4], [6, 4]], 9, s.plate); suitShoulder(c, lv); });
     hips(c, gear, look); c.save(); c.clipRect(rect(-40, -49, 80, 100), ClipOp.Intersect, true); chest(c, gear, look); c.restore(); }, at: [[0, -4, 0.98], [0, -4, 0.98]] },
-  breathing: { draw: (c, lv) => (lv === 1 ? mouthpiece(c, 1) : bottle(c, 2)), at: [[-3, -18, 0.78], [-1, -4, 1.35]] },
+  breathing: { draw: (c, lv) => (lv === 1 ? mouthpiece(c, 1) : bottle(c, lv)), at: [[-3, -18, 0.78], [-1, -4, 1.35]] },
   mask: { draw: maskPiece, at: [[-4, 0, 1.25], [-3, 0, 1.25]] },
   fins: { draw: foot, at: [[8, -4, 2.4], [25, -1, 1.3]] },
   light: { draw: lightPiece, at: [[0, 2, 2.6], [0, 40, 0.82]] },
   weapon: { draw: (c, lv) => { c.rotate(40, 0, lv === 1 ? -10 : -20); weapon(c, lv); }, at: [[0, -11, 1.9], [0, -18, 0.62]] },
-  buoyancy: { draw: (c, lv) => (lv === 1 ? belt(c, 1) : vest(c)), at: [[0, 4, 2.5], [0, -22, 1.6]] },
+  buoyancy: { draw: (c, lv) => (lv === 1 ? belt(c, 1) : lv > 2 ? DEEP.buoyancy(c, lv) : vest(c)), at: [[0, 4, 2.5], [0, -22, 1.6]] },
   bag: { draw: bagPiece, at: [[0, 10, 2.2], [0, 9, 2.1]] },
   gloves: { draw: (c, lv) => hand(c, lv), at: [[0, 2, 3], [0, 1.5, 2.9]] },
   computer: { draw: computer, at: [[0, 0, 5.6], [0, 0.5, 3.8]] },
@@ -595,9 +612,9 @@ const SECOND_AT: Record<Exclude<Slot, 'suit'>, [number, number, number][]> = {
 
 /** Gear icon in a 100 x 100 box. Locked gear is a dark silhouette. */
 export function drawGearIcon(c: SkCanvas, { slot, level, alt }: GearPiece, locked: boolean) {
-  const lv = art(level);
+  const lv = level;
   const { draw, at: where } = ICONS[slot];
-  const [x, y, s] = slot !== 'suit' && alt ? SECOND_AT[slot][lv - 1] : where[lv - 1];
+  const [x, y, s] = slot !== 'suit' && lv > 2 ? DEEP_AT[slot][alt ? 1 : 0] : slot !== 'suit' && alt ? SECOND_AT[slot][lv - 1] : where[Math.min(lv, 2) - 1];
   if (locked) {
     const p = Skia.Paint();
     p.setColorFilter(Skia.ColorFilter.MakeBlend(Skia.Color('#05090C'), BlendMode.SrcIn));
