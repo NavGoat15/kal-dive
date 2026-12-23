@@ -56,7 +56,7 @@ export const GEAR: Record<Slot, GearSlot> = {
   light: {
     label: 'Light',
     names: ['Glow Stick', 'Pocket Torch', 'Dive Light', 'Canister Light', 'Twin Video Lights', 'Artificial Sun'],
-    prices: SHARED, values: [0, 1, 2, 3, 4, 5, 6], unit: '',
+    prices: SHARED, values: [0, 10, 20, 35, 50, 75, 100], unit: '%',
   },
   weapon: {
     label: 'Weapon',
@@ -86,83 +86,76 @@ export const GEAR: Record<Slot, GearSlot> = {
 };
 
 export const SUIT_SAFE_DEPTH = [10, 10, 30, 70, 200, 700, 2000]; // meters, by suit level
-export const LIGHT_SIZE = ['Almost none', 'Tiny', 'Small', 'Medium', 'Large', 'Very large', 'Whole screen'];
 export const COMPUTER_INFO = ['Rough depth only', 'Exact depth', 'Arrow to the way home', 'Warns when to turn back', 'Shows nearby creatures', 'Shows nearby loot', 'Shows rare loot and bosses'];
 
-// ---------- The two items of each level ----------
+// ---------- One box, one job ----------
 
-/** What gear changes. `reach` = how far things are picked up, `hands` = how fast chests open. */
+/** What gear changes. Each kind of gear raises exactly one of these. */
 export const STATS = {
   hp: { label: 'Health', base: 100, unit: '' },
   air: { label: 'Air', base: 25, unit: ' s' },
+  view: { label: 'Clear sight', base: 0, unit: '%' },
   speed: { label: 'Swim speed', base: 100, unit: '%' },
-  lift: { label: 'Up/down speed', base: 0, unit: '%' },
-  view: { label: 'Clear view', base: 0, unit: '%' },
-  bag: { label: 'Item spaces', base: 4, unit: '' },
-  hands: { label: 'Chest opening', base: 100, unit: '%' },
-  reach: { label: 'Reach', base: 100, unit: '%' },
+  light: { label: 'Light', base: 0, unit: '%' },
   damage: { label: 'Damage', base: 2, unit: '' },
-  sting: { label: 'Sting protection', base: 0, unit: '%' },
-  light: { label: 'Light', base: 0, unit: '' },
+  lift: { label: 'Up and down', base: 0, unit: '%' },
+  bag: { label: 'Bag space', base: 4, unit: '' },
+  guard: { label: 'Protection', base: 0, unit: '%' },
   info: { label: 'Computer', base: 0, unit: '' },
 } as const;
 export type Stat = keyof typeof STATS;
 export type Stats = Record<Stat, number>;
-const MAIN: Record<Slot, Stat> = { suit: 'hp', breathing: 'air', mask: 'view', fins: 'speed', light: 'light', weapon: 'damage', buoyancy: 'lift', bag: 'bag', gloves: 'sting', computer: 'info' };
 
-/** Side effects of the first item (`a`), and the whole second item (`b`). `main` is the slot's own effect, like `values` above. */
-interface Pair { a: Partial<Stats>; about: string; b: { name: string; price: number; main: number; mods: Partial<Stats>; about: string } }
-const PAIRS: Record<Exclude<Slot, 'suit'>, Pair[]> = {
-  breathing: [
-    { a: { speed: 2, lift: -1 }, about: 'Light and simple. Little air.', b: { name: 'Dented Air Can', price: 20, main: 42, mods: { speed: -6 }, about: 'More air, but it drags.' } },
-    { a: { reach: 3, lift: -2 }, about: 'One small steel tank. Easy to swim with.', b: { name: 'Twin Bail-Out Tanks', price: 82, main: 72, mods: { speed: -8, lift: -5 }, about: 'Long dives, slow and heavy.' } },
-  ],
-  mask: [
-    { a: { speed: 2, reach: -4 }, about: 'Slim, fogged and cracked.', b: { name: 'Brass Porthole', price: 10, main: 18, mods: { speed: -4 }, about: 'Clear glass in a heavy frame.' } },
-    { a: { air: 3, reach: -4 }, about: 'Small inside, so it saves breath.', b: { name: 'Caged Mask', price: 40, main: 28, mods: { hp: 10, speed: -5 }, about: 'Steel bars over thick glass.' } },
-  ],
-  fins: [
-    { a: { hands: 10, lift: -1 }, about: 'Firm grip on the rocks.', b: { name: 'Salvaged Fins', price: 14, main: 123, mods: { air: -3 }, about: 'Faster, but tiring.' } },
-    { a: { air: 3, lift: -2 }, about: 'Easy kicks that save breath.', b: { name: 'Long Blades', price: 56, main: 142, mods: { air: -6 }, about: 'Very fast. Burns your air.' } },
-  ],
-  light: [
-    { a: { speed: 2, view: -2 }, about: 'Weighs nothing. Weak glow.', b: { name: 'Signal Lantern', price: 14, main: 1, mods: { view: 6, speed: -3 }, about: 'Cuts the murk, hangs heavy.' } },
-    { a: { view: 5, hands: -10 }, about: 'Strong beam, but one hand is busy.', b: { name: 'Chest Lamp', price: 54, main: 2, mods: { hands: 20, speed: -4 }, about: 'Both hands stay free.' } },
-  ],
-  weapon: [
-    { a: { speed: 2, lift: -1 }, about: 'A quick, light blade.', b: { name: 'Crowbar', price: 17, main: 6, mods: { hands: 35, speed: -4 }, about: 'Weak hit. Breaks chests open fast.' } },
-    { a: { reach: 12, speed: -3 }, about: 'Long reach, steady thrust.', b: { name: 'Boarding Axe', price: 66, main: 23, mods: { hands: 25, speed: -7 }, about: 'Hits hard. Slows you down.' } },
-  ],
-  buoyancy: [
-    { a: { hp: 5, speed: -2 }, about: 'Lead weights on thick leather.', b: { name: 'Cork Harness', price: 14, main: 17, mods: { speed: -5 }, about: 'Quick up and down, clumsy sideways.' } },
-    { a: { air: 3, speed: -3 }, about: 'Patched vest with a sip of air inside.', b: { name: 'Ballast Rig', price: 56, main: 29, mods: { hp: 10, speed: -8 }, about: 'Steel frame. Drops like a stone.' } },
-  ],
-  bag: [
-    { a: { reach: 5, lift: -1 }, about: 'An open net, quick to fill.', b: { name: 'Canvas Sack', price: 12, main: 9, mods: { speed: -5 }, about: 'Holds more, drags in the water.' } },
-    { a: { reach: 5, lift: -2 }, about: 'Strong cloth with a wide mouth.', b: { name: 'Iron Basket', price: 46, main: 15, mods: { speed: -8 }, about: 'Carries a lot. Heavy when empty.' } },
-  ],
-  gloves: [
-    { a: { hands: 10, reach: -3 }, about: 'Thin leather. Quick fingers.', b: { name: 'Chain Gloves', price: 10, main: 18, mods: { hands: -12 }, about: 'Steel rings. Safe but slow.' } },
-    { a: { reach: 6, hands: -5 }, about: 'Good grip, some padding.', b: { name: 'Riveted Gauntlets', price: 40, main: 31, mods: { hp: 10, hands: -20 }, about: 'Armor for the hands.' } },
-  ],
-  computer: [
-    { a: { view: 3, reach: -3 }, about: 'Shows your exact depth.', b: { name: 'Salvaged Dive Watch', price: 14, main: 1, mods: { air: 3, hands: -10 }, about: 'Shows depth and paces your breath.' } },
-    { a: { view: 4, speed: -3 }, about: 'Points the way home.', b: { name: 'Wrist Compass', price: 54, main: 2, mods: { speed: 3, view: -4 }, about: 'Points the way home. Small and light.' } },
-  ],
+/** The one thing each kind of gear is for, in words a new player understands. */
+export const JOB: Record<Slot, { stat: Stat; does: string; why: string }> = {
+  suit: { stat: 'hp', does: 'Go deeper', why: 'Opens the next depth and gives more health.' },
+  breathing: { stat: 'air', does: 'Stay down longer', why: 'More seconds of air on every dive.' },
+  mask: { stat: 'view', does: 'See further', why: 'Pushes back the murky water around you.' },
+  fins: { stat: 'speed', does: 'Swim faster', why: 'Get to loot, and away from danger, sooner.' },
+  light: { stat: 'light', does: 'Light up the dark', why: 'Needed in caves and below 30 m.' },
+  weapon: { stat: 'damage', does: 'Hit harder', why: 'Creatures go down in fewer hits.' },
+  buoyancy: { stat: 'lift', does: 'Rise and sink faster', why: 'Quicker trips down and back up.' },
+  bag: { stat: 'bag', does: 'Carry more', why: 'More loot from one dive means more coins.' },
+  gloves: { stat: 'guard', does: 'Get hurt less', why: 'Softens stings, spikes and bites.' },
+  computer: { stat: 'info', does: 'Find your way', why: 'Shows the way home, creatures and loot.' },
 };
 
-export interface Item { name: string; price: number; about: string; changes: Partial<Stats> }
+/** The second item of each level: more of the box's job, but it costs a little of something else. */
+const SECOND: Record<Exclude<Slot, 'suit'>, { names: string[]; main: number[]; costs: Stat }> = {
+  breathing: { names: ['Dented Air Can', 'Twin Bail-Out Tanks', 'Old Navy Tank', 'Triple Steel Tanks', 'Saturation Rig', 'Leviathan Lung'], main: [42, 72, 120, 180, 250, 360], costs: 'speed' },
+  mask: { names: ['Brass Porthole', 'Caged Mask', 'Welder Mask', 'Iron Helmet', 'Hunter Visor', 'Eye of the Deep'], main: [13, 25, 43, 60, 90, 120], costs: 'air' },
+  fins: { names: ['Salvaged Fins', 'Long Blades', 'Shark Fins', 'Twin Blades', 'Razor Fins', 'Turbine Boots'], main: [123, 142, 165, 187, 215, 248], costs: 'air' },
+  light: { names: ['Signal Lantern', 'Chest Lamp', 'Shoulder Lamp', 'Ship Searchlight', 'Arc Lamp', 'Caged Star'], main: [13, 25, 43, 60, 90, 120], costs: 'speed' },
+  weapon: { names: ['Crowbar', 'Boarding Axe', 'Harpoon Rifle', 'Harpoon Cannon', 'Storm Glaive', 'Kraken Slayer'], main: [10, 23, 50, 112, 250, 560], costs: 'speed' },
+  buoyancy: { names: ['Cork Harness', 'Ballast Rig', 'Barrel Vest', 'Pressure Frame', 'Twin Air Wings', 'Abyss Thrusters'], main: [13, 25, 37, 55, 73, 96], costs: 'speed' },
+  bag: { names: ['Canvas Sack', 'Iron Basket', 'Net Drum', 'Smuggler Trunk', 'Winch Cage', 'Titan Vault'], main: [9, 14, 19, 24, 29, 36], costs: 'speed' },
+  gloves: { names: ['Chain Gloves', 'Riveted Gauntlets', 'Sharkskin Gloves', 'Plate Gauntlets', 'Knight Gauntlets', 'Leviathan Fists'], main: [13, 25, 42, 58, 74, 88], costs: 'lift' },
+  // Computers of one level show the same; they differ in a small bonus
+  computer: { names: ['Salvaged Dive Watch', 'Wrist Compass', 'Tide Clock', 'Sonar Bracer', 'Relic Finder', 'Oracle Core'], main: [1, 2, 3, 4, 5, 6], costs: 'air' },
+};
+const COST: Partial<Record<Stat, number[]>> = { speed: [5, 6, 7, 8, 9, 10], air: [2, 4, 6, 9, 13, 18], lift: [2, 3, 4, 6, 8, 10] };
+const SECOND_PRICE = 1.12;
+
+export interface Item { name: string; price: number; stat: Stat; value: number; minus?: { stat: Stat; n: number }; plus?: { stat: Stat; n: number }; changes: Partial<Stats> }
 
 /** One item. `changes` holds everything it does compared with an empty slot. */
 export function itemOf({ slot, level, alt }: GearPiece): Item {
-  const g = GEAR[slot], pair = slot === 'suit' ? undefined : PAIRS[slot][level - 1];
-  const b = alt ? pair?.b : undefined;
-  return {
-    name: b?.name ?? g.names[level - 1], price: b?.price ?? g.prices[level - 1],
-    about: b?.about ?? pair?.about ?? `Safe down to ${SUIT_SAFE_DEPTH[level]} m.`,
-    changes: { ...(b ? b.mods : pair?.a), [MAIN[slot]]: (b?.main ?? g.values[level]) - g.values[0] },
-  };
+  const g = GEAR[slot], { stat } = JOB[slot], i = level - 1;
+  const b = alt && slot !== 'suit' ? SECOND[slot] : undefined;
+  const value = b ? b.main[i] : g.values[level];
+  const item: Item = { name: b ? b.names[i] : g.names[i], price: b ? Math.round(g.prices[i] * SECOND_PRICE) : g.prices[i], stat, value, changes: { [stat]: value - g.values[0] } };
+  if (slot === 'computer') {
+    item.plus = b ? { stat: 'speed', n: [2, 3, 4, 5, 6, 8][i] } : { stat: 'air', n: COST.air![i] };
+    item.changes[item.plus.stat] = item.plus.n;
+  } else if (b) {
+    item.minus = { stat: b.costs, n: COST[b.costs]![i] };
+    item.changes[b.costs] = -item.minus.n;
+  }
+  return item;
 }
+
+/** Suits of level 4, 5 and 6 also need the trophy of this zone's boss (0 = first zone). */
+export const TROPHY_ZONE: Record<number, number> = { 4: 2, 5: 3, 6: 4 };
 
 export const wornPiece = (gear: GearLevels, slot: Slot): GearPiece => ({ slot, level: gear[slot], alt: !!gear.alt?.[slot] });
 export const samePiece = (a: GearPiece, b: GearPiece) => a.slot === b.slot && a.level === b.level && !a.alt === !b.alt;
@@ -178,8 +171,4 @@ export function statsOf(gear: GearLevels): Stats {
   return sum;
 }
 
-export function statText(stat: Stat, n: number): string {
-  if (stat === 'light') return LIGHT_SIZE[n];
-  if (stat === 'info') return COMPUTER_INFO[n];
-  return `${n}${STATS[stat].unit}`;
-}
+export const statText = (stat: Stat, n: number) => (stat === 'info' ? COMPUTER_INFO[n] : `${n}${STATS[stat].unit}`);

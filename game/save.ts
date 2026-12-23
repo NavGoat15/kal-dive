@@ -117,5 +117,14 @@ export const toBuyIn = (s: Save, slot: Slot) => {
   for (let level = best + 1; level <= MAX_GEAR_LEVEL; level++) if (canBuy(s, { slot, level }) || (slot !== 'suit' && canBuy(s, { slot, level, alt: true }))) return true;
   return false;
 };
+// What helps a diver most comes first
+const ADVICE: Slot[] = ['bag', 'breathing', 'fins', 'weapon', 'light', 'mask', 'gloves', 'buoyancy', 'computer'];
+/** The one thing the shop suggests: the most useful slot of the lowest level, and the next suit when all the rest is up to date. */
+export function nextBuy(s: Save): GearPiece | undefined {
+  const best = ownedGear(s);
+  const list = ADVICE.map((slot) => ({ slot, level: best[slot] + 1 })).filter((p) => !isLocked(s, p)).sort((a, b) => a.level - b.level);
+  const suit = { slot: 'suit' as const, level: best.suit + 1 };
+  return list[0] ?? (isLocked(s, suit) ? undefined : suit);
+}
 export const toBuy = (s: Save) => SLOTS.some((slot) => toBuyIn(s, slot));
 export const toEquip = (s: Save) => s.spares.some((g) => g.fresh);

@@ -25,6 +25,11 @@ Safe point before it: git tag `backup-before-drowned-steel`.
 - A button whose text changes while a finger is on it must put that text in a `pointerEvents="none"` view, or the browser never reports the finger lifting.
 - Old saves are tested by hand-made saves from both earlier versions.
 
+## The whole game (user asked on 2026-12-23 to finish everything without checking in)
+Safe point before it: git tag `backup-before-full-game`.
+- **Wider sea and view (live):** `VIEW_WIDTH` 600 (was 400), sea 2000 wide at the top and 5000 at the bottom (`HALF` in `data/zones.ts`). Cliffs and rocks are a small set of pictures used again and again. Swimming is 190 instead of 150 units/s, so it feels the same on the wider screen.
+- **Simpler shop (live):** each box does ONE job (`JOB` in `data/gear.ts`), one number per item. Item 1 of a level has no downside, item 2 is stronger but costs a little of one other thing. "Buy next" on top gives one suggestion (`nextBuy`). The old side effects (reach, chest speed) are gone.
+
 ## Speed rules (keep these in every stage)
 - New art: add it to `makeCommon` (same in every dive) or `newView` (this dive only), never draw shapes with Skia per frame. Use `paint` for big simple pieces, `bake` for detailed ones.
 - No full-screen live color fills (`fillRect`) and no CSS transition on the bars during a dive: each caused a freeze of 0.1 to 0.3 s. Anything new must also appear in `warmUp`.

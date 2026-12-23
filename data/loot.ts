@@ -1,10 +1,10 @@
 // Loot by zone. Later zones are added here in later stages.
 export const LOOT_RARITY = [
-  { name: 'Common', chance: 0.62, color: '#4F9A6E' },
-  { name: 'Rare', chance: 0.25, color: '#4A86BC' },
-  { name: 'Epic', chance: 0.09, color: '#8E68B4' },
-  { name: 'Legendary', chance: 0.03, color: '#C9973A' },
-  { name: 'Mythic', chance: 0.01, color: '#B8403E' },
+  { name: 'Common', chance: 0.655, color: '#4F9A6E' },
+  { name: 'Rare', chance: 0.23, color: '#4A86BC' },
+  { name: 'Epic', chance: 0.08, color: '#8E68B4' },
+  { name: 'Legendary', chance: 0.027, color: '#C9973A' },
+  { name: 'Mythic', chance: 0.008, color: '#B8403E' },
 ];
 
 // The ids are saved on the phone, so they keep their first names even when the item has changed.

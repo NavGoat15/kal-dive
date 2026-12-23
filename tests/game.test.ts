@@ -1,12 +1,12 @@
 // Run with: npm test
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { itemOf, MAX_GEAR_LEVEL, SLOTS, STATS, statsOf, type GearPiece, type Item, type Stat } from '../data/gear.ts';
+import { itemOf, JOB, SLOTS, STATS, statsOf, type GearPiece, type Item, type Stat } from '../data/gear.ts';
 import { CHEST_COINS } from '../data/loot.ts';
-import { WORLD_WIDTH, ZONE_INCOME } from '../data/tuning.ts';
-import { depthAt, yAtDepth, CHECKPOINTS, ZONE_Y, ZONES } from '../data/zones.ts';
+import { ZONE_INCOME } from '../data/tuning.ts';
+import { depthAt, yAtDepth, CHECKPOINTS, wallLeft, wallRight, ZONE_Y, ZONES } from '../data/zones.ts';
 import { bagValue, BUILT_BOTTOM, DIVER_R, ledgeGap, makeDive, rescue, rollGear, ROPE_X, step, type Dive } from '../game/dive.ts';
-import { buy, canBuy, equip, isLocked, ownedGear, owns, seen, toBuy, toEquip, toSell, finishDive, fromStored, NEW_SAVE, sellAll, sellOne, sellSpare, type Save } from '../game/save.ts';
+import { buy, canBuy, equip, isLocked, nextBuy, ownedGear, owns, seen, toBuy, toEquip, toSell, finishDive, fromStored, NEW_SAVE, sellAll, sellOne, sellSpare, type Save } from '../game/save.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -30,7 +30,7 @@ test('every random map is playable: loot is reachable and the rope is clear', ()
   for (let seed = 0; seed < 400; seed++) {
     const d = dive(NEW_SAVE, seed);
     for (const o of [...d.loot, ...d.coinSpots, ...d.chests]) {
-      assert.ok(o.x > 60 && o.x < WORLD_WIDTH - 60, `seed ${seed} x ${o.x}`);
+      assert.ok(o.x > wallLeft(o.y) + 20 && o.x < wallRight(o.y) - 20, `seed ${seed} x ${o.x}`);
       assert.ok(d.ledges.every((l) => ledgeGap(l, o.x, o.y) > 0), `seed ${seed}: item inside a rock`);
     }
     for (let y = 0; y < BUILT_BOTTOM; y += 10) assert.ok(d.ledges.every((l) => ledgeGap(l, ROPE_X, y) > DIVER_R));
@@ -63,7 +63,7 @@ test('the bag never overfills and the rest stays in the sea', () => {
 test('chest needs 2 seconds beside it', () => {
   const d = dive(NEW_SAVE);
   d.loot = []; d.coinSpots = [];
-  d.chests = [{ x: d.x + 20, y: d.y, id: 'silverring', blue: false, hold: 0, open: false }];
+  d.chests = [{ x: d.x + 20, y: d.y, id: 'silverring', blue: false, hold: 0, open: false, zone: 0 }];
   run(d, 1.8, 0, 0);
   assert.equal(d.bag.length, 0);
   run(d, 0.4, 0, 0);
@@ -96,7 +96,7 @@ test('buying and selling', () => {
   assert.equal(sellOne(s, 'seashell'), s);
   const sack: GearPiece = { slot: 'bag', level: 1, alt: true }, net: GearPiece = { slot: 'bag', level: 1 };
   s = buy(buy(s, net), sack);
-  assert.equal(s.coins, 86 - 10 - 12);
+  assert.equal(s.coins, 86 - 10 - 11);
   assert.ok(s.gear.bag === 1 && s.gear.alt!.bag && owns(s, net) && owns(s, sack), 'both are kept, the new one is worn');
   assert.equal(buy(s, net), s, 'never pay twice');
   s = equip(s, 0);
@@ -117,25 +117,34 @@ test('the suit opens the shop: gear above the deepest zone is locked', () => {
   assert.equal(sellSpare(back, 0), back, 'suits cannot be sold');
 });
 
-test('every item has a strength and a weakness, and no item beats the other one of its level', () => {
+test('every box does one job, and neither item of a level beats the other', () => {
+  assert.equal(new Set(SLOTS.map((x) => JOB[x].stat)).size, SLOTS.length);
   for (const slot of SLOTS) {
     if (slot === 'suit') continue;
-    for (let level = 1; level <= MAX_GEAR_LEVEL; level++) {
+    for (let level = 1; level <= 6; level++) {
       const a: Item = itemOf({ slot, level }), b: Item = itemOf({ slot, level, alt: true });
-      assert.ok(a.name !== b.name);
-      assert.ok(b.price >= a.price && b.price <= a.price * 1.3 + 1, `${b.name} costs ${b.price}, ${a.name} ${a.price}`);
+      assert.ok(a.name !== b.name && b.price >= a.price && b.price <= a.price * 1.3 + 1);
       const wins = (x: Item, y: Item) => (Object.keys(STATS) as Stat[]).some((k) => (x.changes[k] ?? 0) > (y.changes[k] ?? 0));
       assert.ok(wins(a, b) && wins(b, a), `${a.name} / ${b.name}`);
-      for (const i of [a, b]) assert.ok(Object.values(i.changes).some((n) => n < 0) && Object.values(i.changes).some((n) => n > 0), i.name);
+      assert.ok(Object.keys(b.changes).length <= 2, 'at most one thing to weigh');
+      if (level > 1) assert.ok(a.value > itemOf({ slot, level: level - 1, alt: true }).value || slot === 'computer', `${a.name} must beat both items of the level before`);
     }
   }
-  // Even the worst mix must leave a diver who can swim, breathe and open chests
-  for (const level of [1, 2]) for (let mix = 0; mix < 512; mix++) {
+  // Even the worst mix must leave a diver who can swim and breathe
+  for (let level = 1; level <= 6; level++) for (let mix = 0; mix < 512; mix++) {
     const gear = Object.fromEntries(SLOTS.map((x) => [x, level])) as unknown as Save['gear'];
     gear.alt = Object.fromEntries(SLOTS.slice(1).map((x, i) => [x, !!(mix & (1 << i))]));
     const t = statsOf(gear);
-    assert.ok(t.speed >= 85 && t.air >= 25 && t.view >= 0 && t.lift >= 0 && t.hands >= 60 && t.reach >= 80 && t.bag >= 8, JSON.stringify(t));
+    assert.ok(t.speed >= 85 && t.air >= 28 && t.view >= 0 && t.lift >= 0 && t.bag >= 8, JSON.stringify(t));
   }
+});
+
+test('the shop always suggests one useful thing', () => {
+  let s: Save = { ...NEW_SAVE, coins: 1e6 };
+  assert.equal(nextBuy(NEW_SAVE)!.slot, 'bag');
+  for (let i = 0; i < 9; i++) s = buy(s, nextBuy(s)!);
+  assert.ok(SLOTS.every((x) => s.gear[x] === 1));
+  assert.deepEqual(nextBuy(s), { slot: 'suit', level: 2 });
 });
 
 test('saves from before the dive shop keep every coin and piece', () => {
@@ -206,7 +215,7 @@ test('blue chests: gear is usable, needs no bag space, survives a rescue and can
 
   const d = dive(NEW_SAVE);
   d.loot = []; d.coinSpots = []; d.bag = ['seashell', 'seashell', 'seashell', 'seashell'];
-  d.chests = [{ x: d.x, y: d.y, id: '', blue: true, gear: { slot: 'fins', level: 1 }, hold: 0, open: false }];
+  d.chests = [{ x: d.x, y: d.y, id: '', blue: true, gear: { slot: 'fins', level: 1 }, hold: 0, open: false, zone: 0 }];
   run(d, 2.2, 0, 0);
   assert.equal(d.chests[0].open, true);
   rescue(d);
@@ -249,7 +258,7 @@ test('blue chests are never worthless: always better than all owned gear, or a f
   }
   const d = dive(NEW_SAVE);
   d.loot = []; d.coinSpots = [];
-  d.chests = [{ x: d.x, y: d.y, id: '', blue: true, hold: 0, open: false }];
+  d.chests = [{ x: d.x, y: d.y, id: '', blue: true, hold: 0, open: false, zone: 0 }];
   run(d, 2.2, 0, 0);
   assert.equal(d.coins, ZONE_INCOME[0]);
 });

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { drawDiver } from '../art/diver';
 import { standPose } from '../art/swim';
-import { GEAR, itemOf, RARITY, SLOTS, STATS, statsOf, statText, wear, wornPiece, type Slot, type Stat } from '../data/gear';
+import { GEAR, itemOf, JOB, RARITY, SLOTS, STATS, statsOf, statText, wear, wornPiece, type Slot, type Stat } from '../data/gear';
 import type { Look } from '../data/looks';
 import { equip, hasFresh, seen, type Save } from '../game/save';
 import { Animated2D, Button, C, Card, Coins, GearIcon, Mark, Sheet, sharpness, T, useDiver } from './kit';
@@ -47,7 +47,7 @@ export function DiverPage({ save, look, setSave }: { save: Save; look: Look; set
       <Card>
         <T bold caps size={17} style={{ marginBottom: 6 }}>Total stats</T>
         {(Object.keys(STATS) as Stat[]).map((k) => (
-          <View key={k} style={s.line}><T color={C.soft}>{STATS[k].label}</T><T bold style={{ flexShrink: 1, textAlign: 'right' }}>{statText(k, stats[k])}</T></View>
+          <View key={k} style={s.line}><T>{STATS[k].label}  <T size={13} color={C.soft}>{GEAR[SLOTS.find((x) => JOB[x].stat === k)!].label}</T></T><T bold style={{ flexShrink: 1, textAlign: 'right' }}>{statText(k, stats[k])}</T></View>
         ))}
       </Card>
       <Card>
@@ -64,7 +64,7 @@ export function DiverPage({ save, look, setSave }: { save: Save; look: Look; set
               <GearIcon {...wornPiece(save.gear, open)} size={96} />
               <T bold size={18}>{itemOf(wornPiece(save.gear, open)).name}</T>
               <T bold size={13} color={RARITY[lv].color}>{RARITY[lv].name}  ·  Wearing it</T>
-              <T color={C.soft} style={{ textAlign: 'center' }}>{itemOf(wornPiece(save.gear, open)).about}</T>
+              <T color={C.soft} style={{ textAlign: 'center' }}>{JOB[open].does}: {statText(JOB[open].stat, stats[JOB[open].stat])}</T>
             </View>
           ) : <T color={C.soft} style={{ textAlign: 'center' }}>Nothing worn here</T>}
           {others.length === 0 && <T color={C.soft} style={{ textAlign: 'center' }}>You own no other piece. Look in the Market.</T>}
@@ -76,7 +76,7 @@ export function DiverPage({ save, look, setSave }: { save: Save; look: Look; set
                   <View style={{ flex: 1 }}><T bold size={16}>{itemOf(g).name}</T><T bold size={13} color={RARITY[g.level].color}>{RARITY[g.level].name}</T></View>
                   <Button kind="main" title="Put it on" size={14} onPress={() => { setSave(equip(save, i)); setOpen(null); }} />
                 </View>
-                <Compare from={save.gear} to={wear(save.gear, g)} />
+                <Compare slot={g.slot} from={save.gear} to={wear(save.gear, g)} />
               </Card>
             ))}
           </ScrollView>

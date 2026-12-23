@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { itemOf, RARITY, type Slot } from '../data/gear';
+import { itemOf, RARITY, type GearPiece, type Slot } from '../data/gear';
 import type { Look } from '../data/looks';
 import { LOOT_BY_ID, LOOT_RARITY } from '../data/loot';
 import { canSell, sellAll, sellOne, sellSpare, sparePrice, stashValue, toBuy, toSell, type Save } from '../game/save';
@@ -9,8 +9,8 @@ import { Box, Shop } from './Shop';
 
 export function Market({ save, look, setSave }: { save: Save; look: Look; setSave: (s: Save) => void }) {
   const [tab, setTab] = useState<'Sell' | 'Shop'>(Object.keys(save.stash).length > 0 ? 'Sell' : 'Shop');
-  const [box, setBox] = useState<Slot | null>(null);
-  if (box) return <Box slot={box} save={save} look={look} setSave={setSave} onClose={() => setBox(null)} />;
+  const [box, setBox] = useState<{ slot: Slot; first?: GearPiece } | null>(null);
+  if (box) return <Box {...box} save={save} look={look} setSave={setSave} onClose={() => setBox(null)} />;
   const spares = save.spares.map((g, i) => ({ g, i })).filter(({ g }) => canSell(g));
   const items = Object.entries(save.stash).sort((a, b) => LOOT_BY_ID[b[0]].value - LOOT_BY_ID[a[0]].value);
   return (
@@ -57,7 +57,7 @@ export function Market({ save, look, setSave }: { save: Save; look: Look; setSav
           ))}
         </ScrollView>
       ) : (
-        <Shop key="shop" save={save} onOpen={setBox} />
+        <Shop key="shop" save={save} onOpen={(slot, first) => setBox({ slot, first })} />
       )}
     </View>
   );

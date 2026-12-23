@@ -27,6 +27,26 @@ ZONES.forEach((_, i) => {
   ZONE_Y.push(ZONE_Y[i] + speed * SECONDS_TO_CROSS);
 });
 
+// The sea gets wider on the way down: half its width where each zone starts, and at the very bottom.
+const HALF = [1000, 1150, 1450, 1750, 2050, 2300, 2500];
+export const WORLD_WIDTH = 5200;
+export const CENTER = WORLD_WIDTH / 2;
+export const CLIFF_TILE = 560; // the cliffs are made of pieces this tall; a piece is slanted to follow the width
+
+function halfAt(y: number) {
+  const i = zoneAt(y);
+  return HALF[i] + (HALF[i + 1] - HALF[i]) * Math.max(0, Math.min(1, (y - ZONE_Y[i]) / (ZONE_Y[i + 1] - ZONE_Y[i])));
+}
+/** Half the width of the sea, straight between the ends of each cliff piece. */
+export function halfWidth(y: number) {
+  const k = Math.floor(y / CLIFF_TILE), f = y / CLIFF_TILE - k;
+  return halfAt(k * CLIFF_TILE) * (1 - f) + halfAt((k + 1) * CLIFF_TILE) * f;
+}
+/** How far the rock sticks out, the same on every cliff piece. */
+export const bulge = (y: number) => { const a = (y / CLIFF_TILE) * Math.PI * 2; return 34 + 20 * Math.sin(a) + 12 * Math.sin(a * 3 + 1); };
+export const wallLeft = (y: number) => CENTER - halfWidth(y) + bulge(y);
+export const wallRight = (y: number) => CENTER + halfWidth(y) - bulge(y - CLIFF_TILE / 2);
+
 export function zoneAt(y: number): number {
   let i = 0;
   while (i < ZONES.length - 1 && y >= ZONE_Y[i + 1]) i++;

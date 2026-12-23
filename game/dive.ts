@@ -2,23 +2,23 @@
 import { MAX_GEAR_LEVEL, SLOTS, statsOf, SUIT_SAFE_DEPTH, type GearLevels, type GearPiece, type Stats } from '../data/gear.ts';
 import { CHEST_COINS, COIN_VALUE, LOOT, LOOT_BY_ID, LOOT_RARITY } from '../data/loot.ts';
 import {
-  BASE_SPEED, CHEST_SECONDS, CHESTS_PER_DIVE, COINS_PER_DIVE, DROWN_DAMAGE, GEAR_CHEST_CHANCE, LOOT_PER_DIVE,
-  SNORKEL_REFILL_BONUS, SURFACE_REFILL, WORLD_WIDTH, ZONE_INCOME,
+  BASE_SPEED, CHEST_SECONDS, CHESTS_PER_ZONE, COIN_GROUPS, DROWN_DAMAGE, GEAR_CHEST_CHANCE, LOOT_PER_ZONE,
+  SNORKEL_REFILL_BONUS, SURFACE_REFILL, ZONE_INCOME,
 } from '../data/tuning.ts';
-import { BUILT_ZONES, CHECKPOINTS, depthAt, yAtDepth, ZONE_Y, zoneAt } from '../data/zones.ts';
+import { BUILT_ZONES, CENTER, CHECKPOINTS, depthAt, wallLeft, wallRight, yAtDepth, ZONE_Y, zoneAt } from '../data/zones.ts';
 
 export type Rng = () => number;
 export const DIVER_R = 22;
-export const ROPE_X = WORLD_WIDTH / 2;
+export const ROPE_X = CENTER;
 export const BUILT_BOTTOM = ZONE_Y[BUILT_ZONES];
 const SURFACE_Y = 12;
 const SURFACE_ZONE = 45; // closer to the surface than this counts as "at the surface"
 
-export interface Ledge { x1: number; x2: number; y: number; r: number; look: number }
+export interface Ledge { x1: number; x2: number; y: number; r: number; look: number; shape: number; zone: number }
 export interface Loot { x: number; y: number; id: string; floating: boolean; taken: boolean }
 export interface Coin { x: number; y: number; taken: boolean }
 /** Brown chests hold loot (id). Blue chests hold gear that is better than all you own, or many coins if there is none left. */
-export interface Chest { x: number; y: number; id: string; blue: boolean; gear?: GearPiece; hold: number; open: boolean }
+export interface Chest { x: number; y: number; id: string; blue: boolean; gear?: GearPiece; hold: number; open: boolean; zone: number }
 export interface School { x: number; y: number; dir: number; look: number; scare: number }
 export interface Bubble { x: number; y: number; r: number; age: number }
 
@@ -56,9 +56,6 @@ export interface Dive {
   hurtTimer: number; bubbleTimer: number; fullTimer: number; startX: number; startY: number;
 }
 
-export const wallLeft = (y: number) => 34 + 22 * Math.sin(y / 170) + 12 * Math.sin(y / 67 + 1);
-export const wallRight = (y: number) => WORLD_WIDTH - 34 - 22 * Math.sin(y / 150 + 2) - 12 * Math.sin(y / 71);
-
 export function rollLoot(zone: number, rng: Rng, minRarity = 0): string {
   const chances = LOOT_RARITY.map((r, i) => (i < minRarity ? 0 : r.chance));
   let roll = rng() * chances.reduce((a, b) => a + b, 0);
@@ -88,64 +85,64 @@ export function rollGear(owned: GearLevels, zone: number, rng: Rng): GearPiece |
   return slot && { slot, level: owned[slot] + 1, alt: rng() < 0.5 };
 }
 
-function makeLedges(rng: Rng): Ledge[] {
+/** The rocks come in these sizes: half the length and the thickness. Each size is drawn once and used many times. */
+export const ROCKS = [[36, 24], [46, 30], [58, 26], [66, 34], [78, 30], [90, 36], [104, 32], [122, 40]] as const;
+
+function makeLedges(zone: number, rng: Rng): Ledge[] {
   const out: Ledge[] = [];
-  const cell = WORLD_WIDTH / 4;
-  for (let y = 330; y < BUILT_BOTTOM - 130; y += 230) {
-    for (let c = 0; c < 4; c++) {
-      if (rng() > 0.62) continue;
-      const half = 38 + rng() * 52;
-      const r = 24 + rng() * 12;
-      let x = cell * (c + 0.5) + (rng() - 0.5) * 90;
+  for (let y = ZONE_Y[zone] + (zone ? 150 : 340); y < ZONE_Y[zone + 1] - 130; y += 270) {
+    const from = wallLeft(y), width = wallRight(y) - from, cells = Math.round(width / 370), cell = width / cells;
+    for (let c = 0; c < cells; c++) {
+      if (rng() > 0.58) continue;
+      const shape = Math.floor(rng() * ROCKS.length), [half, r] = ROCKS[shape];
+      let x = from + cell * (c + 0.5) + (rng() - 0.5) * 90;
       // The anchor rope always hangs in open water, so there is always a way down and up.
       const clear = half + r + 95;
       if (Math.abs(x - ROPE_X) < clear) x = ROPE_X + (x < ROPE_X ? -clear : clear);
-      out.push({ x1: x - half, x2: x + half, y: y + (rng() - 0.5) * 110, r, look: Math.floor(rng() * 1000) });
+      out.push({ x1: x - half, x2: x + half, y: y + (rng() - 0.5) * 120, r, look: Math.floor(rng() * 1000), shape, zone });
     }
   }
   return out;
 }
 
 export function makeDive(gear: GearLevels, startDepth: number, unlocked: number[], found: string[], rng: Rng = Math.random, owned: GearLevels = gear): Dive {
-  const ledges = makeLedges(rng);
-  const openSpot = () => {
-    for (;;) {
-      // The square root puts a bit more loot deeper down, where it costs more air to reach.
-      const y = 150 + Math.sqrt(rng()) * (BUILT_BOTTOM - 210);
-      const x = 110 + rng() * (WORLD_WIDTH - 220);
-      if (ledges.every((l) => ledgeGap(l, x, y) > DIVER_R + 24)) return { x, y };
+  const ledges: Ledge[] = [], loot: Loot[] = [], coinSpots: Coin[] = [], chests: Chest[] = [];
+  const blueZone = rng() < GEAR_CHEST_CHANCE ? 0 : -1;
+  for (let zone = 0; zone < BUILT_ZONES; zone++) {
+    const rocks = makeLedges(zone, rng), top = zone ? ZONE_Y[zone] + 40 : 150, tall = ZONE_Y[zone + 1] - 60 - top;
+    ledges.push(...rocks);
+    const openSpot = () => {
+      for (;;) {
+        // The square root puts a bit more loot deeper down, where it costs more air to reach.
+        const y = top + Math.sqrt(rng()) * tall, from = wallLeft(y) + 60;
+        const x = from + rng() * (wallRight(y) - 60 - from);
+        if (rocks.every((l) => ledgeGap(l, x, y) > DIVER_R + 24)) return { x, y };
+      }
+    };
+    // Kept away from the side cliffs, which can cover the end of a ledge.
+    const onLedge = (l: Ledge) => { const y = l.y - l.r - 17; return { x: Math.max(wallLeft(y) + 60, Math.min(wallRight(y) - 60, l.x1 + rng() * (l.x2 - l.x1))), y }; };
+    const clear = (o: { x: number; y: number }) => rocks.every((l) => ledgeGap(l, o.x, o.y) > 5);
+    const free = rocks.filter((l) => clear({ x: (l.x1 + l.x2) / 2, y: l.y - l.r - 14 })).sort(() => rng() - 0.5);
+    const addChest = (c: Partial<Chest>) => { const l = free.pop(); if (l) chests.push({ x: (l.x1 + l.x2) / 2, y: l.y - l.r - 14, id: '', blue: false, hold: 0, open: false, zone, ...c }); };
+    for (let i = 0; i < CHESTS_PER_ZONE; i++) addChest({ id: rollLoot(zone, rng, 1) });
+    if (zone === blueZone) addChest({ blue: true, gear: rollGear(owned, zone, rng) });
+    for (let i = 0; i < LOOT_PER_ZONE;) {
+      const floating = rng() < 0.5;
+      const p = floating ? openSpot() : onLedge(rocks[Math.floor(rng() * rocks.length)]);
+      if (!clear(p)) continue;
+      if (loot.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < 60) || chests.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < 50)) {
+        if (rng() < 0.9) continue; // allow a rare close pair rather than ever looping forever
+      }
+      loot.push({ ...p, id: rollLoot(zone, rng), floating, taken: false });
+      i++;
     }
-  };
-  // Kept away from the side cliffs, which can cover the end of a ledge.
-  const onLedge = (l: Ledge) => ({ x: Math.max(100, Math.min(WORLD_WIDTH - 100, l.x1 + rng() * (l.x2 - l.x1))), y: l.y - l.r - 17 });
-  const pick = () => ledges[Math.floor(rng() * ledges.length)];
-
-  const chests: Chest[] = [];
-  for (const l of [...ledges].sort((a, b) => b.y - a.y).filter((_, i) => i % 3 === 1).slice(0, CHESTS_PER_DIVE)) {
-    chests.push({ x: (l.x1 + l.x2) / 2, y: l.y - l.r - 14, id: rollLoot(0, rng, 1), blue: false, hold: 0, open: false });
-  }
-  const blue = rng() < GEAR_CHEST_CHANCE;
-  const free = ledges.filter((l) => !chests.some((o) => ledgeGap(l, o.x, o.y) < 30));
-  if (blue && free.length > 0) {
-    const l = free[Math.floor(rng() * free.length)];
-    chests.push({ x: (l.x1 + l.x2) / 2, y: l.y - l.r - 14, id: '', blue: true, gear: rollGear(owned, 0, rng), hold: 0, open: false });
-  }
-  const loot: Loot[] = [];
-  while (loot.length < LOOT_PER_DIVE) {
-    const floating = rng() < 0.5 || ledges.length === 0;
-    const p = floating ? openSpot() : onLedge(pick());
-    if (loot.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < 60) || chests.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < 50)) {
-      if (rng() < 0.9) continue; // allow a rare close pair rather than ever looping forever
+    for (let i = 0; i < COIN_GROUPS; i++) {
+      const p = openSpot();
+      for (let k = 0; k < 3; k++) coinSpots.push({ x: p.x + (k - 1) * 30, y: p.y + Math.abs(k - 1) * 8, taken: false });
     }
-    loot.push({ ...p, id: rollLoot(0, rng), floating, taken: false });
   }
-  const coinSpots: Coin[] = [];
-  while (coinSpots.length < COINS_PER_DIVE) {
-    const p = openSpot();
-    for (let i = 0; i < 3; i++) coinSpots.push({ x: p.x + (i - 1) * 30, y: p.y + Math.abs(i - 1) * 8, taken: false });
-  }
-  const schools: School[] = Array.from({ length: 7 }, (_, i) => ({
-    x: rng() * WORLD_WIDTH, y: 140 + ((i + rng()) / 7) * (BUILT_BOTTOM - 200), dir: rng() < 0.5 ? -1 : 1, look: i % 3, scare: 0,
+  const schools: School[] = Array.from({ length: 9 * BUILT_ZONES }, (_, i) => ({
+    x: ROPE_X + (rng() - 0.5) * 2000, y: 140 + ((i + rng()) / (9 * BUILT_ZONES)) * (BUILT_BOTTOM - 200), dir: rng() < 0.5 ? -1 : 1, look: i % 3, scare: 0,
   }));
 
   const x = ROPE_X + 50; // beside the rope
@@ -153,7 +150,7 @@ export function makeDive(gear: GearLevels, startDepth: number, unlocked: number[
   const stats = statsOf(gear);
   const { hp: maxHp, air: maxAir } = stats;
   return {
-    gear, stats, chestTime: CHEST_SECONDS / (stats.hands / 100), t: 0, x, y, vx: 0, vy: 0, ix: 0, iy: 0, reach: null, hurtAt: -9, hp: maxHp, maxHp, air: maxAir, maxAir,
+    gear, stats, chestTime: CHEST_SECONDS, t: 0, x, y, vx: 0, vy: 0, ix: 0, iy: 0, reach: null, hurtAt: -9, hp: maxHp, maxHp, air: maxAir, maxAir,
     bag: [], bagMax: stats.bag, coins: 0, maxDepth: startDepth, zone: -1,
     unlocked: [...unlocked], found: new Set(found), newFinds: [], gearFound: [],
     ledges, loot, coinSpots, chests, schools, bubbles: [],
@@ -239,7 +236,7 @@ function tick(d: Dive, ix: number, iy: number, dt: number, rng: Rng) {
 
   // Picking things up
   d.fullTimer -= dt;
-  const reach = (DIVER_R + 20) * (d.stats.reach / 100);
+  const reach = DIVER_R + 26;
   for (const l of d.loot) {
     if (!l.taken && Math.hypot(l.x - d.x, l.y - d.y) < reach) {
       l.taken = takeItem(d, l.id);
@@ -247,7 +244,7 @@ function tick(d: Dive, ix: number, iy: number, dt: number, rng: Rng) {
     }
   }
   for (const c of d.coinSpots) {
-    if (!c.taken && Math.hypot(c.x - d.x, c.y - d.y) < DIVER_R + 18) {
+    if (!c.taken && Math.hypot(c.x - d.x, c.y - d.y) < DIVER_R + 24) {
       c.taken = true;
       d.reach = { x: c.x, y: c.y, t: d.t };
       d.coins += COIN_VALUE[0];
@@ -256,7 +253,7 @@ function tick(d: Dive, ix: number, iy: number, dt: number, rng: Rng) {
   }
   for (const c of d.chests) {
     if (c.open) continue;
-    const near = Math.hypot(c.x - d.x, c.y - d.y) < DIVER_R + 48;
+    const near = Math.hypot(c.x - d.x, c.y - d.y) < DIVER_R + 54;
     if (near) d.reach = { x: c.x, y: c.y, t: d.t };
     c.hold = near ? c.hold + dt : Math.max(0, c.hold - dt * 2);
     if (c.hold >= d.chestTime) {
@@ -266,12 +263,12 @@ function tick(d: Dive, ix: number, iy: number, dt: number, rng: Rng) {
         d.events.push({ type: 'gear', piece: c.gear });
       } else if (c.blue) {
         c.open = true;
-        d.coins += ZONE_INCOME[0];
-        d.events.push({ type: 'treasure', amount: ZONE_INCOME[0] });
+        d.coins += ZONE_INCOME[c.zone];
+        d.events.push({ type: 'treasure', amount: ZONE_INCOME[c.zone] });
       } else if (takeItem(d, c.id)) {
         c.open = true;
-        d.coins += CHEST_COINS[0];
-        d.events.push({ type: 'coin', amount: CHEST_COINS[0] });
+        d.coins += CHEST_COINS[c.zone];
+        d.events.push({ type: 'coin', amount: CHEST_COINS[c.zone] });
       } else c.hold = d.chestTime;
     }
   }
@@ -291,8 +288,8 @@ function tick(d: Dive, ix: number, iy: number, dt: number, rng: Rng) {
     const near = Math.hypot(s.x - d.x, s.y - d.y) < 110;
     s.scare = Math.max(0, Math.min(1, s.scare + (near ? dt * 4 : -dt * 0.7)));
     s.x += s.dir * (26 + s.scare * 120) * dt;
-    if (s.x < -120) s.x = WORLD_WIDTH + 100;
-    if (s.x > WORLD_WIDTH + 120) s.x = -100;
+    const l = wallLeft(s.y) - 100, r = wallRight(s.y) + 100;
+    if (s.x < l) s.x = r; else if (s.x > r) s.x = l;
   }
   d.bubbleTimer -= dt;
   if (d.bubbleTimer <= 0 && !atSurface) {

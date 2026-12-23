@@ -1,11 +1,11 @@
 // Draws the dive (drawDive) and the storm behind the diver on the Home page (drawStorm and the pieces after it).
 // The first half draws every piece once, before the dive. The second half only moves those images around.
-import type { SkCanvas } from '@shopify/react-native-skia';
+import { BlendMode, type SkCanvas } from '@shopify/react-native-skia';
 import { LOOT, LOOT_RARITY } from '../data/loot.ts';
 import type { Look } from '../data/looks';
-import { VIEW_WIDTH, WORLD_WIDTH } from '../data/tuning.ts';
-import { CHECKPOINTS, yAtDepth, ZONE_Y, ZONES } from '../data/zones.ts';
-import { BUILT_BOTTOM, ROPE_X, wallLeft, wallRight, type Dive, type Ledge } from '../game/dive.ts';
+import { VIEW_WIDTH } from '../data/tuning.ts';
+import { bulge, CENTER, CHECKPOINTS, CLIFF_TILE, halfWidth, wallLeft, wallRight, yAtDepth, ZONE_Y, zoneAt, ZONES, BUILT_ZONES } from '../data/zones.ts';
+import { BUILT_BOTTOM, ROCKS, ROPE_X, type Dive } from '../game/dive.ts';
 import { bakeDiver, drawDiver } from './diver.ts';
 import { drawChest, drawCoin, drawGlow, drawItem } from './items.ts';
 import { fill, grad, line, radial, rect, round, shape, soft, solid, stain, wear } from './pen.ts';
@@ -13,6 +13,7 @@ import { newMotion, swim, type Motion } from './swim';
 import { Atlas, context, gradient, NOT_NOW, put, putAt, turn, vivid, type Ctx, type Sprite } from './sprites';
 
 const DIVER_SCALE = 0.62;
+const THINGS = 1.25; // loot and chests are drawn a little larger, so they stay easy to see from far away
 const CHAIN = 400; // height of one piece of the anchor chain
 
 // ---------- Drawn once ----------
@@ -65,8 +66,7 @@ function facets(ctx: Ctx, x0: number, y0: number, w: number, h: number, n: numbe
 }
 
 /** A sharp shelf of rock. It fills the same space as the rounded shape the diver bumps into. */
-function drawLedge(ctx: Ctx, l: Ledge) {
-  const w = (l.x2 - l.x1) / 2, r = l.r, seed = l.look + 1;
+function drawLedge(ctx: Ctx, w: number, r: number, seed: number, [light, mid, dark]: readonly string[]) {
   const n = 9, half = w + r;
   ctx.beginPath();
   ctx.moveTo(-half, r * 0.1);
@@ -83,7 +83,7 @@ function drawLedge(ctx: Ctx, l: Ledge) {
   }
   ctx.closePath();
   ctx.save();
-  ctx.fillStyle = gradient(ctx, -r, r * 1.5, [[0, '#46585B'], [0.35, '#26383E'], [1, '#0B161B']]);
+  ctx.fillStyle = gradient(ctx, -r, r * 1.5, [[0, light], [0.35, mid], [1, dark]]);
   ctx.fill();
   ctx.lineJoin = 'miter';
   ctx.strokeStyle = gradient(ctx, -r, r * 0.4, [[0, '#A9BDB9', 0.85], [1, '#A9BDB9', 0]]);
@@ -101,27 +101,27 @@ function drawLedge(ctx: Ctx, l: Ledge) {
   ctx.restore();
 }
 
-const CLIFF_TILE = 460;
-const CLIFF_W = 100;
-/** One piece of the rock cliff at a side of the world. */
-function drawCliff(ctx: Ctx, right: boolean, top: number) {
-  const edge = right ? wallRight : wallLeft;
-  const out = right ? WORLD_WIDTH + 60 : -60;
-  const from = Math.max(-40, Math.floor((top - 40) / 20) * 20);
-  const inward = right ? -1 : 1;
+/** Rock colors of each zone: light top, middle, dark bottom. */
+const ROCK_COLORS = [['#46585B', '#26383E', '#0B161B'], ['#4E5A52', '#2B3A38', '#0C1717'], ['#54504A', '#2F3233', '#0D1316'], ['#37475A', '#1E2B3A', '#080F17'], ['#3D3A5A', '#232239', '#0A0A18'], ['#5A3F3A', '#2F2324', '#0D0909']] as const;
+
+const CLIFF_W = 320;
+/** One piece of the rock cliff at the left side. x = 0 is where the cliff would be if it were flat; mirrored for the right side. */
+function drawCliff(ctx: Ctx, [light, mid, dark]: readonly string[], seed: number) {
   ctx.beginPath();
-  ctx.moveTo(out, from);
-  for (let y = from; y <= top + CLIFF_TILE + 40; y += 20) ctx.lineTo(edge(y) + inward * (chance(y * 0.37 + (right ? 5 : 1)) * 16 - 9), y + chance(y) * 7);
-  ctx.lineTo(out, top + CLIFF_TILE + 40);
+  ctx.moveTo(-CLIFF_W, -30);
+  for (let y = -40; y <= CLIFF_TILE + 40; y += 20) { const k = (y + CLIFF_TILE) % CLIFF_TILE; ctx.lineTo(bulge(y) + chance(k * 0.37 + seed) * 16 - 9, y + chance(k) * 7); }
+  ctx.lineTo(-CLIFF_W, CLIFF_TILE + 40);
   ctx.closePath();
   ctx.save();
-  ctx.fillStyle = gradient(ctx, 0, BUILT_BOTTOM + 900, [[0, '#33474B'], [0.4, '#1C2E35'], [1, '#081116']]);
+  const g = ctx.createLinearGradient(-90, 0, 60, 0);
+  g.addColorStop(0, vivid(dark)); g.addColorStop(0.6, vivid(mid)); g.addColorStop(1, vivid(light));
+  ctx.fillStyle = g;
   ctx.fill();
   ctx.strokeStyle = vivid('#8FA8A5', 0.5);
   ctx.lineWidth = 2;
   ctx.stroke();
   ctx.clip();
-  facets(ctx, right ? WORLD_WIDTH - 90 : -20, top - 10, 110, CLIFF_TILE, 40, top + (right ? 7 : 3));
+  facets(ctx, -80, 20, 130, CLIFF_TILE - 50, 60, seed);
   ctx.restore();
 }
 
@@ -152,6 +152,10 @@ function drawFar(c: SkCanvas, wreck: boolean) {
   else { c.drawPath(shape('M-180 60 L-150 -20 L-60 -4 L-52 -60 L-44 -4 L40 6 L46 -74 L54 6 L120 14 L184 -10 L150 84 L60 110 L-90 104 Z'), p); c.drawPath(shape('M-52 -58 L20 -20 M46 -72 L110 10 M46 -72 L-10 0'), soft('#0B1E26', 1.6, 0.5, 3)); }
 }
 
+/** Erases the lower part, so a far shape sinks into the murk instead of ending in a line. */
+const fadeOut = grad(0, 20, 0, 150, ['#00000000', '#000000FF']).copy();
+fadeOut.setBlendMode(BlendMode.DstOut);
+
 /** Pieces that are the same in every dive. */
 function makeCommon(res: number, atlas: Atlas) {
   const all = <T extends string | number>(names: readonly T[], make: (n: T) => Sprite) => Object.fromEntries(names.map((n) => [n, make(n)])) as Record<T, Sprite>;
@@ -165,13 +169,16 @@ function makeCommon(res: number, atlas: Atlas) {
     if (!open) drawGlow(c, blue ? '#5FA9D8' : '#C9A24A', blue ? 64 : 48);
     drawChest(c, open, blue);
   });
+  // Rocks and cliffs in the colors of each zone. Used again and again in every dive.
+  const rocks = ZONES.map((_, z) => (z < BUILT_ZONES ? ROCKS.map(([w, r], i) => atlas.paint(`rock${z}/${i}`, [-w - r - 2, -r - 2, (w + r + 2) * 2, r * 2 + 20], res, (c) => drawLedge(c, w, r, z * 31 + i * 7 + 1, ROCK_COLORS[z]))) : []));
+  const cliffs = ZONES.map((_, z) => (z < BUILT_ZONES ? atlas.paint(`cliff${z}`, [-CLIFF_W + 70, 0, CLIFF_W, CLIFF_TILE + 1.5], res, (c) => drawCliff(c, ROCK_COLORS[z], z * 13 + 1)) : null));
   const anchor = (open: boolean) => ({
     glow: atlas.bake(`glow${open}`, [-96, -96, 192, 192], res * 0.4, (c) => drawGlow(c, open ? '#E0A040' : '#6E7B80', 95)),
     body: atlas.bake(`anchor${open}`, [-30, -38, 60, 70], res, (c) => drawAnchor(c, open)),
   });
   return {
     res, atlas,
-    loot,
+    loot, rocks, cliffs,
     chest: { shut: chest(false)(false), open: chest(false)(true), blueShut: chest(true)(false), blueOpen: chest(true)(true) },
     coin: atlas.bake('coin', [-12, -12, 24, 24], res, drawCoin),
     decor: DECOR.map((draw, i) => atlas.bake(`decor${i}`, [-34, -88, 68, 98], res, draw)),
@@ -193,7 +200,7 @@ function makeCommon(res: number, atlas: Atlas) {
         ctx.fill();
       }
     }),
-    far: [false, true].map((wreck) => atlas.bake(`far${wreck}`, [-205, -100, 410, 275], res * 0.4, (c) => drawFar(c, wreck))),
+    far: [false, true].map((wreck) => atlas.bake(`far${wreck}`, [-205, -100, 410, 275], res * 0.4, (c) => { drawFar(c, wreck); c.drawRect(rect(-205, -100, 410, 275), fadeOut); })),
     halo: atlas.bake('halo', [-110, -110, 220, 220], res * 0.3, (c) => c.drawCircle(0, 0, 108, radial(0, 0, 108, ['#BFD6D066', '#9FC4BE2E', '#9FC4BE00'], [0, 0.5, 1]))),
     dust: atlas.bake('dust', [0, 0, 400, 400], res * 0.8, (c) => {
       for (let i = 0; i < 90; i++) { const r = 0.4 + chance(i * 3.1) * 1.1; c.drawCircle(4 + chance(i) * 392, 4 + chance(i + 77) * 392, r, chance(i * 5) > 0.75 ? soft('#D8D3C4', 1.4, 0.4) : fill('#D8D3C4', 0.12 + chance(i * 9) * 0.3)); }
@@ -238,7 +245,7 @@ export function warmDive(res: number): boolean {
 export interface View {
   camX: number; camY: number; body: Motion;
   common: Common; atlas: Atlas; diver: ReturnType<typeof bakeDiver>;
-  ledges: Sprite[]; cliffs: Sprite[][]; haze: Sprite;
+  haze: Sprite;
   water: HTMLCanvasElement; deep: HTMLCanvasElement; sky: CanvasGradient | null;
 }
 
@@ -261,25 +268,16 @@ function strip(stops: [y: number, color: string, alpha?: number][], from: number
 /** All the heavy drawing for one dive. Runs before the dive clock starts. */
 export function newView(d: Dive, look: Look, res: number): View {
   const atlas = new Atlas();
-  const clear = 135 * (1 + d.stats.view / 100) + (d.gear.mask > 0 ? 35 : 0);
-  const tiles = Math.ceil((BUILT_BOTTOM + 800) / CLIFF_TILE);
+  const clear = 230 * (1 + d.stats.view / 100) + (d.gear.mask > 0 ? 40 : 0);
   return {
     camX: d.x, camY: d.y, body: newMotion(),
     common: getCommon(res), atlas, diver: bakeDiver(d.gear, look, res * DIVER_SCALE),
-    ledges: d.ledges.map((l, i) => {
-      const w = (l.x2 - l.x1) / 2 + l.r + 2;
-      return atlas.paint(`ledge${i}`, [-w, -l.r - 2, w * 2, l.r * 2 + 18], res, (c) => drawLedge(c, l));
-    }),
-    cliffs: [false, true].map((right) => Array.from({ length: tiles }, (_, i) => {
-      const top = -40 + i * CLIFF_TILE;
-      return atlas.paint(`cliff${right}${i}`, [right ? WORLD_WIDTH - CLIFF_W + 20 : -20, top, CLIFF_W, CLIFF_TILE], res, (c) => drawCliff(c, right, top));
-    })),
     // Haze: everything far from the diver is hard to see until you own a good mask
-    haze: atlas.paint('haze', [-820, -820, 1640, 1640], 0.24, (ctx) => {
-      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, clear + 330);
-      for (const [at, color, alpha] of [[0, '#0E2A33', 0], [clear / (clear + 330), '#0E2A33', 0], [(clear + 210) / (clear + 330), '#0C232C', 0.76], [1, '#081820', 0.92]] as const) g.addColorStop(at, vivid(color, alpha));
+    haze: atlas.paint('haze', [-1300, -1300, 2600, 2600], 0.16, (ctx) => {
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, clear + 470);
+      for (const [at, color, alpha] of [[0, '#0E2A33', 0], [clear / (clear + 470), '#0E2A33', 0], [(clear + 300) / (clear + 470), '#0C232C', 0.76], [1, '#081820', 0.92]] as const) g.addColorStop(at, vivid(color, alpha));
       ctx.fillStyle = g;
-      ctx.fillRect(-820, -820, 1640, 1640);
+      ctx.fillRect(-1300, -1300, 2600, 2600);
     }),
     water: strip([[0, ZONES[0].top], ...ZONES.map((z, i) => [ZONE_Y[i + 1], z.bottom] as [number, string])], WATER_TOP, WATER_H),
     deep: strip([[0, '#081820', 0], [240, '#081820', 0.86], [480, '#050D12', 1]], 0, DEEP_H),
@@ -300,16 +298,16 @@ export function warmUp(ctx: Ctx, d: Dive, v: View, w: number, h: number) {
   const { x, y, vx, vy, t, air, bubbles, chests } = d;
   const { camX, camY, body } = v;
   v.body = structuredClone(body);
-  const spots = [[ROPE_X, 0], [80, 500], [WORLD_WIDTH - 80, 900], [ROPE_X, BUILT_BOTTOM + 100]];
+  const spots = [[ROPE_X, 0], [wallLeft(500) + 50, 500], [wallRight(900) - 50, 900], [ROPE_X, BUILT_BOTTOM + 100]];
   for (const [px, py] of spots) {
     d.x = v.camX = px; d.y = v.camY = py; d.air = 0;
     d.bubbles = [{ x: px, y: py, r: 4, age: 1 }, { x: px + 20, y: py, r: 6, age: 4 }];
-    d.chests = [false, true].flatMap((blue) => [false, true].map((open) => ({ x: px + (blue ? 60 : -60), y: py + (open ? 90 : -90), id: '', blue, open, hold: 1 })));
+    d.chests = [false, true].flatMap((blue) => [false, true].map((open) => ({ x: px + (blue ? 60 : -60), y: py + (open ? 90 : -90), id: '', blue, open, hold: 1, zone: 0 })));
     drawDive(ctx, d, v, w, h, 0);
   }
   Object.assign(d, { x, y, vx, vy, t, air, bubbles, chests });
   Object.assign(v, { camX, camY, body });
-  const every = [...Object.values(v.common.loot), ...v.common.decor, ...v.common.far, v.common.halo, v.common.dust, v.common.clouds, v.common.chain, ...v.common.fish, ...v.ledges, v.diver.blink, v.diver.headBack, v.diver.bodyBack];
+  const every = [...Object.values(v.common.loot), ...v.common.decor, ...v.common.far, v.common.halo, v.common.dust, v.common.clouds, v.common.chain, ...v.common.fish, ...v.common.rocks.flat(), v.diver.blink, v.diver.headBack, v.diver.bodyBack];
   for (const s of every) { ctx.save(); ctx.translate(w / 2, h / 2); ctx.rotate(0.1); put(ctx, s); ctx.restore(); }
 }
 
@@ -327,8 +325,8 @@ export function drawDive(ctx: Ctx, d: Dive, v: View, w: number, h: number, dt: n
   // Camera: glides toward a point slightly ahead of the diver
   v.camX = glide(v.camX, d.x + d.vx * 0.25, 4, dt);
   v.camY = glide(v.camY, d.y + d.vy * 0.3, 4, dt);
-  const left = Math.max(-10, Math.min(WORLD_WIDTH + 10 - VIEW_WIDTH, v.camX - VIEW_WIDTH / 2));
-  const top = Math.max(-170, v.camY - vh / 2);
+  const left = Math.max(wallLeft(v.camY) - 90, Math.min(wallRight(v.camY) + 90 - VIEW_WIDTH, v.camX - VIEW_WIDTH / 2));
+  const top = Math.max(-250, v.camY - vh / 2);
   const bottom = top + vh, right = left + VIEW_WIDTH;
   const sees = (x: number, y: number, m: number) => x > left - m && x < right + m && y > top - m && y < bottom + m;
 
@@ -339,8 +337,8 @@ export function drawDive(ctx: Ctx, d: Dive, v: View, w: number, h: number, dt: n
   // Water. Images, not live color fills: a live fill can make the graphics chip stop for a third of a second.
   ctx.drawImage(v.water, 0, ((top - WATER_TOP) / WATER_H) * STRIP, 1, (vh / WATER_H) * STRIP, left, top, VIEW_WIDTH, vh + 1);
   if (top < 900) {
-    for (let i = 0; i < 5; i++) {
-      const x = 120 + i * 300 + (left - 500) * 0.25;
+    for (let i = 0; i < 9; i++) {
+      const x = CENTER - 1200 + i * 300 + (left - CENTER) * 0.25;
       if (x < left - 220 || x > right + 260) continue;
       ctx.save();
       ctx.translate(x, 0);
@@ -350,9 +348,9 @@ export function drawDive(ctx: Ctx, d: Dive, v: View, w: number, h: number, dt: n
     }
   }
   // Soft rocks far away. They move slower than the diver, which gives a feeling of depth.
-  for (let i = 0; i < 9; i++) {
-    const x = left * 0.55 + ((i * 397) % 1000), y = top * 0.45 + 420 + i * 190;
-    if (sees(x, y, 205)) putAt(ctx, art.far[i % 2], x, y);
+  for (let i = Math.max(0, Math.ceil((top * 0.55 - 680) / 230)); i * 230 < bottom - top * 0.45 - 180; i++) {
+    const x = ((((i * 597 - left * 0.45) % 1300) + 1300) % 1300) - 300;
+    putAt(ctx, art.far[i % 2], left + x, top * 0.45 + 420 + i * 230, 1.25);
   }
   // Dust drifting in the water, in two depths
   for (const [k, size] of [[0.8, 1], [1.25, 1.5]]) {
@@ -408,16 +406,26 @@ export function drawDive(ctx: Ctx, d: Dive, v: View, w: number, h: number, dt: n
       put(ctx, art.decor[kind]);
       ctx.restore();
     }
-    putAt(ctx, v.ledges[k], x, l.y);
+    putAt(ctx, art.rocks[l.zone][l.shape], x, l.y);
   }
-  if (left < 90 || right > WORLD_WIDTH - 90) {
-    for (const c of v.cliffs[left < 90 ? 0 : 1]) if (c.y < bottom && c.y + c.h > top) put(ctx, c);
+  for (const right_ of [false, true]) {
+    const shift = right_ ? CLIFF_TILE / 2 : 0, wall = (y: number) => CENTER + halfWidth(y) * (right_ ? 1 : -1);
+    for (let y = Math.floor((top - shift) / CLIFF_TILE) * CLIFF_TILE + shift; y < bottom; y += CLIFF_TILE / 2) {
+      const at = wall(y);
+      if (right_ ? at > right + 260 : at < left - 260) continue;
+      // Half a piece at a time: the width of the sea bends only at whole pieces
+      const c = art.cliffs[Math.min(BUILT_ZONES - 1, zoneAt(y))]!, half = ((y - shift) / (CLIFF_TILE / 2)) & 1, tall = CLIFF_TILE / 2;
+      ctx.save();
+      ctx.transform(right_ ? -1 : 1, 0, (wall(y + tall) - at) / tall, 1, at, y);
+      ctx.drawImage(c.page, c.sx, c.sy + (half * c.sh) / 2, c.sw, c.sh / 2, c.x, 0, c.w, c.h / 2);
+      ctx.restore();
+    }
   }
 
   // Treasure
   for (const o of d.chests) {
     if (!sees(o.x, o.y, 66)) continue;
-    putAt(ctx, o.blue ? (o.open ? art.chest.blueOpen : art.chest.blueShut) : o.open ? art.chest.open : art.chest.shut, o.x, o.y);
+    putAt(ctx, o.blue ? (o.open ? art.chest.blueOpen : art.chest.blueShut) : o.open ? art.chest.open : art.chest.shut, o.x, o.y - 3, THINGS);
     if (o.hold > 0 && !o.open) {
       ctx.fillStyle = vivid('#050B0F', 0.7);
       ctx.beginPath();
@@ -442,11 +450,11 @@ export function drawDive(ctx: Ctx, d: Dive, v: View, w: number, h: number, dt: n
   }
   for (const o of d.loot) {
     if (o.taken || !sees(o.x, o.y, 50)) continue;
-    if (!o.floating) { putAt(ctx, art.loot[o.id], o.x, o.y); continue; }
+    if (!o.floating) { putAt(ctx, art.loot[o.id], o.x, o.y - 4, THINGS); continue; }
     ctx.save();
     ctx.translate(o.x, o.y + Math.sin(t * 1.1 + o.x) * 5);
     turn(ctx, Math.sin(t * 0.7 + o.y) * 12);
-    put(ctx, art.loot[o.id]);
+    putAt(ctx, art.loot[o.id], 0, 0, THINGS);
     ctx.restore();
   }
   for (const b of d.bubbles) {
@@ -458,7 +466,7 @@ export function drawDive(ctx: Ctx, d: Dive, v: View, w: number, h: number, dt: n
   // Unfinished water: rising streaks show the current that pushes the diver back
   if (bottom > BUILT_BOTTOM - 60) {
     ctx.drawImage(v.deep, left, BUILT_BOTTOM - 60, VIEW_WIDTH, DEEP_H);
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 12; i++) {
       const x = Math.floor(left / 60) * 60 + i * 60 - 20;
       const y = BUILT_BOTTOM + 360 - ((t * 170 + ((x * 7919) % 340)) % 340);
       const a = 0.4 * Math.sin(((y - BUILT_BOTTOM - 20) / 340) * Math.PI);
@@ -478,13 +486,13 @@ export function drawDive(ctx: Ctx, d: Dive, v: View, w: number, h: number, dt: n
     ctx.moveTo(left - 20, top - 5);
     for (let x = left - 20; x <= right + 20; x += 20) ctx.lineTo(x, Math.sin(x / 46 + t * 1.5) * 4.5 + Math.sin(x / 19 - t * 1.4) * 2.2);
     ctx.lineTo(right + 20, top - 5);
-    v.sky ??= gradient(ctx, -200, 0, [[0, '#1C2A30'], [0.7, '#4B5F64'], [1, '#7D9091']]);
+    v.sky ??= gradient(ctx, -250, 0, [[0, '#1C2A30'], [0.7, '#4B5F64'], [1, '#7D9091']]);
     ctx.fillStyle = v.sky;
     ctx.fill();
     ctx.strokeStyle = vivid('#B9C9C6', 0.8);
     ctx.lineWidth = 2.5;
     ctx.stroke();
-    putAt(ctx, art.clouds, left * 0.4 - 60 - ((t * 6) % 200), -172);
+    putAt(ctx, art.clouds, left + 20 - ((left * 0.1 + t * 6) % 200), -252);
     putAt(ctx, art.buoy, ROPE_X, Math.sin(t * 1.3) * 3 - 6);
   }
   const reach = d.reach && { x: d.reach.x - d.x, y: d.reach.y - d.y, ago: d.t - d.reach.t };
