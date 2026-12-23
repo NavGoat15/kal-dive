@@ -125,3 +125,27 @@ export function drawIconBackground(c: SkCanvas) {
   c.drawRect(rect(0, 0, 100, 100), grad(0, 0, 0, 100, ['#2F5D62', '#12303A', '#0A1218']));
   c.drawPath(shape('M20 0 L34 0 L62 100 L8 100 Z M58 0 L66 0 L100 90 V100 H84 Z'), fill(BONE, 0.05));
 }
+
+/** Smuggler's crate for the shop, in a 100 x 100 box. The pieces lie on top of each other, so the lid can move. */
+export function drawCrate(c: SkCanvas, part: 'inside' | 'front' | 'lid') {
+  if (part === 'inside') {
+    c.drawPath(shape('M9 34 L16 26 H84 L91 34 V60 H9 Z'), fill('#05090B'));
+    c.drawOval(rect(18, 26, 64, 34), radial(50, 44, 32, ['#C98A3A66', '#C98A3A00']));
+    return;
+  }
+  const wood = (svg: string, seed: number, y: number, h: number) => solid(c, svg, '#3B3228', 4, { lit: 0.4, inside: () => {
+    for (let i = 0; i * 12.6 < h; i++) c.drawPath(shape(`M4 ${y + i * 12.6} H96`), line('#0D0A07', 1.4));
+    wear(c, [4, y, 92, h], 70, '#7D6A4E', seed, 0.35, 1.2); wear(c, [4, y, 92, h], 40, '#0D0A07', seed + 3, 0.5, 1.6); stain(c, [[24, y + h - 6, 12], [80, y + 6, 10]], '#151B1A', 0.6);
+  } });
+  const band = (svg: string, seed: number) => solid(c, svg, '#47545A', 2.4, { lit: 0.8, inside: () => { stain(c, [[14, 60, 8], [86, 44, 8], [20, 30, 6]], '#6E3D24', 0.5); wear(c, [4, 14, 92, 80], 70, '#B9C6C7', seed, 0.4, 0.8); } });
+  const bolts = (dots: [number, number][]) => { for (const [x, y] of dots) { c.drawCircle(x + 0.5, y + 0.6, 1.9, fill('#05090B')); c.drawCircle(x, y, 1.6, fill('#93A0A3')); } };
+  if (part === 'front') {
+    wood('M7 36 H93 V92 H7 Z', 5, 36, 56);
+    band('M6 34 H17 V93 H6 Z', 2); band('M83 34 H94 V93 H83 Z', 6); band('M6 84 H94 V93 H6 Z', 4);
+    bolts([[11.5, 40], [11.5, 62], [11.5, 88], [88.5, 40], [88.5, 62], [88.5, 88], [36, 88.5], [64, 88.5]]);
+  } else {
+    wood('M5 24 H95 V38 H5 Z', 8, 24, 14);
+    band('M4 21 H96 V26 H4 Z', 3); band('M5 22 H16 V39 H5 Z', 7); band('M84 22 H95 V39 H84 Z', 9); band('M43 24 H57 V46 H43 Z', 5);
+    bolts([[10.5, 27], [10.5, 35], [89.5, 27], [89.5, 35], [50, 28]]); c.drawCircle(50, 38, 2.6, fill('#05090B')); c.drawPath(shape('M50 38 V43'), line('#05090B', 2));
+  }
+}

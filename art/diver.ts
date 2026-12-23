@@ -2,7 +2,7 @@
 // arms and legs, hands, feet) that art/swim.ts moves. Each part is drawn once; playing only moves the pictures.
 // Units: about 192 tall, seven heads. (0, 0) is the middle of the spine. Light falls from above and behind.
 import { BlendMode, ClipOp, Skia, type SkCanvas } from '@shopify/react-native-skia';
-import type { GearLevels, Slot } from '../data/gear.ts';
+import type { GearLevels, GearPiece, Slot } from '../data/gear';
 import { HAIR_COLORS, SKINS, type Look } from '../data/looks';
 import { drawBackHair, drawFace } from './face';
 import { BONE, fill, grad, line, radial, rect, round, shape, soft, solid, stain, STEEL, wear } from './pen.ts';
@@ -12,7 +12,8 @@ const RUBBER = '#1C262B', LEATHER = '#4A3324', BRASS = '#8A6B36', CLOTH = '#5F67
 const HEAD_K = 0.275; // face.ts draws a head of 100 units
 export const SOLE = 113; // from the middle of the spine to the ground
 
-type Piece = (c: SkCanvas, lv: number) => void;
+/** `alt` = the second item of the same level. */
+type Piece = (c: SkCanvas, lv: number, alt?: boolean) => void;
 const at = (c: SkCanvas, x: number, y: number, deg: number, k: number, draw: () => void) => { c.save(); c.translate(x, y); c.rotate(deg, 0, 0); c.scale(k, k); draw(); c.restore(); };
 const rivets = (c: SkCanvas, dots: [number, number][], r = 1) => { for (const [x, y] of dots) { c.drawCircle(x + r * 0.3, y + r * 0.4, r, fill('#05090C', 0.7)); c.drawCircle(x, y, r * 0.85, fill('#93A0A3')); } };
 
@@ -82,17 +83,18 @@ function chest(c: SkCanvas, gear: GearLevels, look: Look) {
     c.restore();
     c.drawPath(shape('M-8 -48 C-4 -44 6 -44 10 -48'), line('#0D161A', 3.4));
   }
-  if (gear.breathing > 1) c.drawPath(shape('M-15 -44 C-12 -30 -12 -14 -14 0 M14 -46 C17 -32 16 -14 12 0'), line('#15191A', 3.2)), c.drawPath(shape('M-15.6 -44 C-12.8 -30 -12.8 -14 -14.8 0 M13.3 -46 C16.2 -32 15.2 -14 11.2 0'), line('#4B5557', 0.8, 0.8)), c.drawRRect(round(12.6, -26, 5.4, 5, 0.8), fill('#7C898B'));
-  if (gear.buoyancy > 1) vest(c);
-  if (gear.light === 1) at(c, 13, -30, 8, 1, () => lightPiece(c, 1));
-  if (gear.computer > 1) { c.drawPath(shape('M-10 -44 C-12 -30 -8 -20 -3 -16'), line('#0C1113', 2)); at(c, -2, -12, 6, 0.82, () => computer(c, 2)); }
+  if (hasTank(gear)) c.drawPath(shape('M-15 -44 C-12 -30 -12 -14 -14 0 M14 -46 C17 -32 16 -14 12 0'), line('#15191A', 3.2)), c.drawPath(shape('M-15.6 -44 C-12.8 -30 -12.8 -14 -14.8 0 M13.3 -46 C16.2 -32 15.2 -14 11.2 0'), line('#4B5557', 0.8, 0.8)), c.drawRRect(round(12.6, -26, 5.4, 5, 0.8), fill('#7C898B'));
+  if (gear.buoyancy > 0 && gear.alt?.buoyancy) second(c, 'buoyancy', art(gear.buoyancy));
+  else if (gear.buoyancy > 1) vest(c);
+  if (gear.light === 1 || (gear.light > 1 && gear.alt?.light)) at(c, 13, gear.light > 1 ? -28 : -30, 8, gear.light > 1 ? 0.9 : 1, () => lightPiece(c, art(gear.light), gear.alt?.light));
+  if (gear.computer > 1 && !gear.alt?.computer) { c.drawPath(shape('M-10 -44 C-12 -30 -8 -20 -3 -16'), line('#0C1113', 2)); at(c, -2, -12, 6, 0.82, () => computer(c, 2)); }
 }
 
 function hips(c: SkCanvas, gear: GearLevels, look: Look) {
   const s = suitOf(gear.suit);
   flesh(c, HIPS[look.body], s.base, s.light, s.dark, 17, 'M-10 14 C-4 20 6 20 12 14');
   if (gear.suit === 1) { c.save(); c.clipPath(shape(HIPS[look.body]), ClipOp.Intersect, true); wear(c, [-18, -8, 36, 38], 30, '#2B3030', 9, 0.35, 0.7); c.restore(); c.drawPath(shape('M-13.6 -2 C-6 2 7 2 14 -2'), line('#2B3030', 1.4)); }
-  if (gear.buoyancy === 1) belt(c, 1);
+  if (gear.buoyancy === 1 && !gear.alt?.buoyancy) belt(c, 1);
   else { c.drawPath(shape('M-14.6 2 C-6 6 7 6 14.8 2'), line('#12181B', 5)); c.drawPath(shape('M-14.6 0.6 C-6 4.6 7 4.6 14.8 0.6'), line('#4B5557', 0.7)); c.drawRRect(round(1.5, 1.6, 7, 6, 1), fill('#7C898B')); c.drawRRect(round(3.4, 3.2, 3.2, 2.8, 0.5), fill('#1B2224')); }
 }
 
@@ -105,9 +107,9 @@ function bodyBack(c: SkCanvas, gear: GearLevels, look: Look) {
   flesh(c, 'M-15 4 C-17 -8 -24 -22 -25 -36 C-24 -44 -14 -47 -7 -48 H7 C14 -47 24 -44 25 -36 C24 -22 17 -8 15 4 L17 22 C10 31 -10 31 -17 22 Z', s.base, s.light, s.dark, 25, 'M-10 -36 C-5 -28 -5 -22 -8 -16 M10 -36 C5 -28 5 -22 8 -16 M0 -40 V6 M-1 14 V27');
   c.drawPath(shape('M-16 4 C-6 7 6 7 16 4'), line('#12181B', 5));
   if (gear.suit > 1) plate(c, 'M-19 -40 C-8 -45 8 -45 19 -40 L14 -22 L0 -12 L-14 -22 Z', [[-15, -38], [15, -38], [0, -15]], 4);
-  if (gear.buoyancy > 1) solid(c, 'M-18 -42 C-8 -46 8 -46 18 -42 C22 -26 20 -10 13 -2 C6 3 -6 3 -13 -2 C-20 -10 -22 -26 -18 -42 Z', '#33464A', 7);
+  if (gear.buoyancy > 1 && !gear.alt?.buoyancy) solid(c, 'M-18 -42 C-8 -46 8 -46 18 -42 C22 -26 20 -10 13 -2 C6 3 -6 3 -13 -2 C-20 -10 -22 -26 -18 -42 Z', '#33464A', 7);
   c.restore();
-  if (gear.breathing > 1) at(c, 0, -20, 0, 1, () => bottle(c, 2));
+  if (hasTank(gear)) at(c, 0, -20, 0, 1, () => bottle(c, art(gear.breathing), gear.alt?.breathing));
 }
 
 function headBack(c: SkCanvas, gear: GearLevels, look: Look) {
@@ -120,7 +122,101 @@ function headBack(c: SkCanvas, gear: GearLevels, look: Look) {
 
 // ---------- Gear ----------
 
-const foot: Piece = (c, lv) => {
+const steel = (c: SkCanvas, svg: string, seed: number, depth = 3, hex = GUN) => solid(c, svg, hex, depth, { lit: 0.75, inside: () => wear(c, [-40, -100, 110, 200], 170, '#B9C6C7', seed, 0.4, 0.7) });
+
+/** The second item of each level (level 1, level 2). Same places on the body as the first. */
+const SECOND: Record<Exclude<Slot, 'suit'>, [(c: SkCanvas) => void, (c: SkCanvas) => void]> = {
+  breathing: [
+    (c) => { // dented can on a rope
+      solid(c, 'M-7 -8 C-7 -13 -4 -15 0 -15 C4 -15 7 -13 7 -8 L6.2 2 L7 6 V16 C7 19 4 20 0 20 C-4 20 -7 19 -7 16 Z', '#5E5A46', 5, { lit: 0.7, inside: () => { stain(c, [[4, 10, 6], [-4, -8, 5]], '#6E3D24', 0.7); wear(c, [-7, -15, 14, 35], 30, '#C9C5A8', 8, 0.4, 0.7); c.drawPath(shape('M7 -2 C3 0 3 4 7 6'), soft('#0A0C0A', 1, 0.8, 2)); } });
+      c.drawPath(shape('M-8 -5 H8 M-8 12 H8'), line('#8A7A58', 2)); steel(c, 'M-3 -21 H3 V-14 H-3 Z', 2, 2, '#7C898B');
+    },
+    (c) => { // two tanks in a frame
+      for (const x of [-5.6, 4.6]) solid(c, `M${x - 5} -16 C${x - 5} -23 ${x - 3} -25 ${x} -25 C${x + 3} -25 ${x + 5} -23 ${x + 5} -16 V24 C${x + 5} 27 ${x - 5} 27 ${x - 5} 24 Z`, x < 0 ? '#4C5659' : '#5E686B', 4, { lit: 0.8, inside: () => { stain(c, [[x, 16, 5]], '#6E3D24', 0.6); wear(c, [x - 5, -25, 10, 50], 28, '#C6D1D2', 5 + x, 0.4, 0.7); } });
+      c.drawPath(shape('M-11 -8 H10 M-11 12 H10'), line('#0E1417', 4)); c.drawPath(shape('M-11 -9 H10 M-11 11 H10'), line('#7C898B', 1)); c.drawPath(shape('M-6 -26 V-31 H5 V-26'), line('#7C898B', 2.4)); steel(c, 'M-4 -35 H4 V-30 H-4 Z', 3, 2, '#30393C');
+    },
+  ],
+  mask: [
+    (c) => { // one big brass porthole
+      c.drawPath(shape('M-38 -9 C-28 -5 -18 -4 -8 -4'), line('#1E1610', 7)); c.drawPath(shape('M-38 -11 C-28 -7 -18 -6 -8 -6'), line('#6A5138', 1.6));
+      solid(c, 'M-11 -2 C-11 -14 0 -18 11 -17 C22 -17 30 -11 30 -2 C30 8 22 14 11 14 C0 14 -11 9 -11 -2 Z', BRASS, 5, { lit: 0.7, inside: () => { stain(c, [[24, 8, 8], [-6, 8, 6]], '#2F5D4A', 0.6); wear(c, [-12, -18, 44, 34], 40, '#F1DDA6', 4, 0.4, 0.8); } });
+      c.drawOval(rect(-5, -12, 28.5, 20.5), fill('#0F0B07')); c.drawOval(rect(-3.4, -10.6, 25.4, 17.8), grad(-3, -10, 22, 8, ['#8FB0AE', '#2B474C', '#14272C'], [0, 0.45, 1])); c.drawPath(shape('M0 2 L10 -10 L14 -10 L3 5 Z'), fill('#E6EEEA', 0.35)); rivets(c, [[-7.6, -4], [-2, -13], [10, -15], [22, -12], [27, -2], [20, 9.6], [2, 10.4]], 1.3);
+    },
+    (c) => { // steel bars over the glass
+      maskPiece(c, 2);
+      const bars = shape('M-13 -3.4 C-2 -6 18 -6 31 -3.6 M-12 3 C-2 1 18 1 28 3 M-3 -13 C-4.6 -4 -4 4 -2 11 M8 -15 C7.4 -4 7.4 6 8.4 14 M19 -14.6 C19.6 -4 19.6 4 18.6 12.6'); c.drawPath(bars, line('#070B0D', 3.6)); c.drawPath(bars, line('#7C898B', 2.2)); c.save(); c.translate(-0.4, -0.5); c.drawPath(bars, line('#C6D1D2', 0.6, 0.8)); c.restore();
+    },
+  ],
+  fins: [
+    (c) => { // cracked old fin tied on with rope
+      solid(c, 'M6 -3 C18 -5 32 -6 42 -8 L45 -2 L40 0 L46 4 L42 8 C30 9 18 9 6 9 Z', '#5B4A34', 4, { lit: 0.5, inside: () => { c.drawPath(shape('M14 0 L41 -4 M14 5 L42 5'), line('#1E140C', 1.2)); stain(c, [[34, 2, 6]], '#24301F', 0.6); wear(c, [6, -9, 40, 18], 34, '#B39A74', 7, 0.4, 0.8); } });
+      solid(c, 'M-7 -9 C-2 -11 5 -10 8 -6 C15 -4 21 -3 22 1 L21 9 H-7.6 C-9.4 3 -9 -4 -7 -9 Z', '#33302A', 4, { lit: 0.5 }); c.drawPath(shape('M-9 -4 L9 0 M-9 -1 L10 3 M12 -4 L15 9 M15 -4 L18 9'), line('#A8926C', 1.5));
+    },
+    (c) => { // long narrow blades
+      solid(c, 'M8 -3 C26 -5 50 -8 74 -13 L80 -9 L76 -5 L78 -1 C54 5 30 8 8 8 Z', '#3C4A50', 4, { lit: 0.85, inside: () => { c.drawPath(shape('M14 2 C36 0 56 -4 76 -8'), line('#0B1215', 2)); c.drawPath(shape('M14 0.8 C36 -1.2 56 -5.2 76 -9.2'), line('#A9B6B8', 0.8)); wear(c, [10, -13, 70, 22], 60, '#C6D1D2', 9, 0.35, 0.9); } });
+      steel(c, 'M-9 -9 C-2 -12 6 -11 9 -7 C17 -5 24 -4 25 0 L24 9 H-9 C-11 3 -11 -4 -9 -9 Z', 4, 4, '#2A3438'); rivets(c, [[-5, -4], [4, -5], [18, 1], [12, 4]], 1.3);
+    },
+  ],
+  light: [
+    (c) => { // small signal lantern
+      c.drawCircle(0, 4, 20, radial(0, 4, 20, ['#E0B45A88', '#E0B45A2A', '#E0B45A00'])); c.drawPath(shape('M-4 -7 C-4 -12 4 -12 4 -7'), line('#7C898B', 1.2));
+      steel(c, 'M-5 -8 H5 L6 -4 H-6 Z', 2, 2); c.drawRRect(round(-4.6, -4, 9.2, 11, 1), grad(0, -4, 0, 7, ['#F6E2A8', '#C9822F'])); c.drawPath(shape('M-4.8 -4 V7 M0 -4 V7 M4.8 -4 V7'), line('#1B2224', 1.1)); steel(c, 'M-6 7 H6 V11 H-6 Z', 3, 2);
+    },
+    (c) => { // lamp bolted to a chest plate
+      steel(c, 'M-9 -9 L9 -9 L10 9 L-10 9 Z', 3, 3, '#30393C'); rivets(c, [[-7, -7], [7, -7], [-7.6, 7], [7.6, 7]], 1); c.drawCircle(0, 0, 7.2, fill('#0B1012')); c.drawCircle(0, 0, 6.4, grad(-5, -5, 5, 5, ['#C6D1D2', '#56646A'])); c.drawCircle(0, 0, 4.8, radial(0, 0, 4.8, ['#FFF9E2', '#F0E2B0', '#C9A24A']));
+    },
+  ],
+  weapon: [
+    (c) => { // crowbar
+      const bar = shape('M-1 26 V-30 C-1 -38 8 -39 9 -32 L9.4 -29'); c.drawPath(bar, line('#0B1012', 5.4)); c.drawPath(bar, line('#5B4A44', 3.8)); c.save(); c.translate(-0.9, -0.3); c.drawPath(bar, line('#B39A8C', 0.8, 0.8)); c.restore();
+      steel(c, 'M-3 25 H1.4 L2.6 34 L-1 36 L-4 33 Z', 4, 2, '#7C6A60'); c.drawPath(shape('M-1 -6 V10'), line('#1A1310', 5)); c.drawPath(shape('M-3.4 -4 L1.4 -2 M-3.4 0 L1.4 2 M-3.4 4 L1.4 6 M-3.4 8 L1.4 10'), line('#6A5138', 0.9)); stain(c, [[-1, -22, 3], [-1, 18, 3]], '#8A4A28', 0.8);
+    },
+    (c) => { // boarding axe with a spike
+      c.drawPath(shape('M0 34 C-1 10 1 -20 0 -50'), line('#0B1012', 5.4)); c.drawPath(shape('M0 34 C-1 10 1 -20 0 -50'), line('#5A4028', 4)); c.drawPath(shape('M-0.8 32 C-1.8 10 0.2 -20 -0.8 -48'), line('#A07C54', 0.8));
+      steel(c, 'M-2.6 -52 L3 -53 C9 -57 14 -58 18 -57 C16 -48 16 -40 19 -31 C13 -32 7 -35 3 -39 L-2.6 -40 L-12 -45 Z', 6, 3, '#7C888A'); c.drawPath(shape('M17.4 -56 C15.6 -48 15.6 -40 18 -32'), line('#E2EAE8', 1.1)); c.drawPath(shape('M0 -7 V9 M0 24 V33'), line('#1A1310', 5)); c.drawPath(shape('M-2.4 -5 L2.4 -3 M-2.4 -1 L2.4 1 M-2.4 3 L2.4 5 M-2.4 7 L2.4 9'), line('#6A5138', 0.9));
+    },
+  ],
+  buoyancy: [
+    (c) => { // cork blocks on rope, over the chest
+      c.drawPath(shape('M-14 -46 C-16 -36 -16 -24 -14 -12 M14 -46 C17 -36 17 -24 14 -12'), line('#7D6A48', 2.4));
+      for (const [x, y] of [[-19, -36], [-19, -25], [-18, -14], [9, -37], [9.6, -26], [8, -15]]) solid(c, `M${x} ${y} L${x + 10} ${y - 1} L${x + 10.6} ${y + 9} L${x + 0.6} ${y + 9.6} Z`, '#7E6343', 3, { lit: 0.55, inside: () => { wear(c, [x, y, 10, 10], 12, '#33230F', x + y, 0.7, 0.9); } });
+      c.drawPath(shape('M-20 -22 H21 M-19 -11 H19'), line('#A8926C', 1.7));
+    },
+    (c) => { // steel frame with ballast blocks
+      const cage = shape('M-14 -47 L-17 -28 L-13 0 M13 -47 L18 -28 L13 0 M-17 -28 H18 M-15 -12 H15.6'); c.drawPath(cage, line('#070B0D', 6)); c.drawPath(cage, line('#59656A', 4)); c.save(); c.translate(-0.8, -0.8); c.drawPath(cage, line('#B9C6C7', 0.9, 0.7)); c.restore();
+      for (const [x, y] of [[-13.6, -25], [3, -25], [-12, -9.6], [2, -9.6]]) steel(c, `M${x} ${y} H${x + 11} V${y + 11} H${x} Z`, x + 20, 3, '#454F52'); rivets(c, [[-16.6, -28], [18, -28], [-15, -12], [15.6, -12], [1, -28]], 1.7);
+    },
+  ],
+  bag: [
+    (c) => { // canvas sack tied with rope
+      solid(c, 'M-7 -3 C-16 6 -15 26 -3 28 C10 30 16 12 7 -3 L10 -9 L4 -7 L0 -10 L-4 -7 L-10 -9 Z', '#6B5F47', 6, { lit: 0.45, inside: () => { stain(c, [[5, 20, 8], [-8, 8, 5]], '#2F2A1C', 0.6); wear(c, [-15, -8, 30, 36], 40, '#B3A47F', 5, 0.35, 0.8); c.drawPath(shape('M-3 2 C-8 10 -7 20 -2 26 M4 2 C8 10 7 18 4 24'), soft('#0E0B06', 1.2, 0.6, 1.8)); } }); c.drawPath(shape('M-7.6 -3 H7.6 M-7.6 -1 H7.6'), line('#A8926C', 1.5)); solid(c, 'M-4 10 H5 V18 H-4 Z', '#4A4231', 1.4, { lit: 0.4 });
+    },
+    (c) => { // riveted iron basket
+      c.drawPath(shape('M-9 -5 C-8 -14 8 -14 9 -5'), line('#0B1012', 3.6)); c.drawPath(shape('M-9 -5 C-8 -14 8 -14 9 -5'), line('#7C898B', 2));
+      c.drawPath(shape('M-12 -4 L-9 27 H9 L12 -4 Z'), fill('#0A1012', 0.8)); const bars = shape('M-12 -4 L-9 27 H9 L12 -4 M-7 -4 L-5.4 27 M-2.4 -4 L-1.8 27 M2.4 -4 L1.8 27 M7 -4 L5.4 27 M-11 8 H11 M-10 18 H10'); c.drawPath(bars, line('#070B0D', 3)); c.drawPath(bars, line('#6E5A4C', 1.9)); steel(c, 'M-13.4 -7 H13.4 V-1.6 H-13.4 Z', 5, 2); rivets(c, [[-10, -4.4], [0, -4.4], [10, -4.4]], 1.1);
+    },
+  ],
+  gloves: [
+    (c) => { // steel rings
+      solid(c, GLOVE, '#4C5659', 3.4, { lit: 0.7, inside: () => { for (let y = -5; y < 16; y += 2.2) for (let x = -7; x < 7; x += 2.4) c.drawCircle(x + (Math.round(y / 2.2) % 2) * 1.2, y, 1, line('#B9C6C7', 0.5, 0.75)); } }); solid(c, 'M-6.6 -10 H6.6 L5.8 -3 H-5.8 Z', '#4A3A2A', 2.4, { lit: 0.4 });
+    },
+    (c) => { // armored gauntlet with studs
+      solid(c, GLOVE, '#1A2124', 3.6, { lit: 0.6 }); for (const y of [-1, 3.4, 7.6]) steel(c, `M-5.6 ${y} L6 ${y - 0.6} L5.6 ${y + 4} L-4.4 ${y + 4.2} Z`, y + 3, 2.4, '#59656A'); steel(c, 'M-8.4 -13.6 L8.4 -13.6 L6.4 -1.6 H-6.4 Z', 5, 3.4, '#59656A'); rivets(c, [[-5.4, -10.6], [0, -10.6], [5.4, -10.6], [-4.4, -5], [4.4, -5]], 1.2);
+    },
+  ],
+  computer: [
+    (c) => { // heavy old watch
+      c.drawRRect(round(-7.4, -2.6, 14.8, 5.2, 1), fill('#14191B')); steel(c, 'M-4 -5.8 H4 L6 -3 V3 L4 5.8 H-4 L-6 3 V-3 Z', 3, 2, '#7C898B'); c.drawCircle(0, 0, 4, fill('#10181B')); c.drawPath(shape('M0 0 V-3 M0 0 L2.2 1'), line('#C9E0B8', 0.8)); c.drawPath(shape('M0 -3.5 v0.7 M0 3.5 v-0.7 M-3.5 0 h0.7 M3.5 0 h-0.7'), line('#C9E0B8', 0.6));
+    },
+    (c) => { // compass on a strap
+      c.drawRRect(round(-7.4, -2.8, 14.8, 5.6, 1), fill('#1E1610')); c.drawCircle(0, 0, 6.4, fill('#0F0B07')); c.drawCircle(0, 0, 5.8, grad(-5, -5, 5, 5, ['#C2A264', '#5A4420'])); c.drawCircle(0, 0, 4.5, fill('#1B2A2C')); c.drawPath(shape('M0 -4 L1.4 0 H-1.4 Z'), fill('#C2463A')); c.drawPath(shape('M0 4 L1.4 0 H-1.4 Z'), fill(BONE)); c.drawCircle(0, 0, 0.7, fill('#C2A264'));
+    },
+  ],
+};
+const second = (c: SkCanvas, slot: Exclude<Slot, 'suit'>, lv: number) => SECOND[slot][lv - 1](c);
+
+const foot: Piece = (c, lv, alt) => {
+  if (alt) return second(c, 'fins', lv);
   if (lv === 1) {
     // Old rubber sea boots
     solid(c, 'M-7.6 -16 C-3 -18.5 4 -18.5 7.4 -16 L7.4 -4 C13 -2 21 -1 24.5 3 C26 5 26 7 25.4 8.4 H-8.4 C-9.6 2 -8.6 -8 -7.6 -16 Z', '#2B3437', 5, { lit: 0.6, inside: () => { c.drawPath(shape('M-9 -9 C-3 -7 4 -7 9 -9 M7 -3 C5 1 6 5 8 8'), line('#0B1012', 1.2)); stain(c, [[2, 5, 6], [19, 4, 4]], '#5A4632', 0.5); wear(c, [-9, -16, 34, 24], 26, '#7C898B', 3, 0.4, 0.7); } });
@@ -138,7 +234,8 @@ function bareFoot(c: SkCanvas, look: Look) {
 }
 
 const GLOVE = 'M-5 -5 C-2 -6.4 3 -6.4 5 -4.6 C6.6 1 6.4 7 5 11 C4 15 0.6 16.4 -1.6 14.6 C-3 12.4 -3 9.6 -3.4 7.4 C-6 8.4 -7.6 6.4 -6.8 3.4 C-6.4 0 -6 -3 -5 -5 Z';
-function hand(c: SkCanvas, lv: number, look?: Look) {
+function hand(c: SkCanvas, lv: number, look?: Look, alt?: boolean) {
+  if (alt && lv > 0) return second(c, 'gloves', lv);
   const skin = SKINS[look?.skin ?? 'light'];
   if (lv === 0) { solid(c, GLOVE, skin.base, 3.4, { light: skin.light, lit: 0.45, inside: () => c.drawPath(shape('M1 6 C0.8 9 0.6 12 0.4 15 M3.4 5.6 C3.4 9 3 12 2.4 14 M-3.4 7 C-3 4 -2 2 -1 1'), soft('#06080B', 0.4, 0.55, 0.8)) }); return; }
   if (lv === 1) {
@@ -169,7 +266,8 @@ function vest(c: SkCanvas) {
   c.drawPath(shape('M-13 -46 C-17 -38 -15 -30 -12 -26'), line('#0E1214', 2.2));
 }
 
-const bagPiece: Piece = (c, lv) => {
+const bagPiece: Piece = (c, lv, alt) => {
+  if (alt) return second(c, 'bag', lv);
   if (lv === 1) {
     // Net bag, half torn
     const net = 'M-9 -4 C-14 8 -12 24 -1 27 C11 27 14 9 9 -4 Z';
@@ -183,7 +281,8 @@ const bagPiece: Piece = (c, lv) => {
   }
 };
 
-const bottle: Piece = (c) => {
+const bottle: Piece = (c, lv, alt) => {
+  if (alt) return second(c, 'breathing', lv);
   // Scratched steel tank on the back
   solid(c, 'M-7.6 -18 C-7.6 -25 -4 -27 0 -27 C4 -27 7.6 -25 7.6 -18 V23 C7.6 26 5 27 0 27 C-5 27 -7.6 26 -7.6 23 Z', '#56645F', 6, { lit: 0.75, inside: () => { c.drawRect(rect(-9, -12, 18, 5), fill('#6E3D24')); stain(c, [[4, 14, 6], [-4, -20, 5]], '#6E3D24', 0.45); wear(c, [-8, -26, 16, 52], 40, '#B9C6C7', 4, 0.4, 0.8); } });
   c.drawPath(shape('M-8 2 H8 M-8 15 H8'), line('#14191B', 2.6));
@@ -203,7 +302,8 @@ const mouthpiece: Piece = (c, lv) => {
   }
 };
 
-const maskPiece: Piece = (c, lv) => {
+const maskPiece: Piece = (c, lv, alt) => {
+  if (alt) return second(c, 'mask', lv);
   if (lv === 1) {
     // Brass work goggles, fogged and cracked
     c.drawPath(shape('M-38 -10 C-28 -6 -18 -4 -10 -3'), line('#1E1610', 6)); c.drawPath(shape('M-38 -12 C-28 -8 -18 -6 -10 -5'), line('#6A5138', 1.4));
@@ -222,7 +322,8 @@ const maskPiece: Piece = (c, lv) => {
   }
 };
 
-const lightPiece: Piece = (c, lv) => {
+const lightPiece: Piece = (c, lv, alt) => {
+  if (alt) return second(c, 'light', lv);
   if (lv === 1) {
     c.drawCircle(0, 4, 17, radial(0, 4, 17, ['#B9C46A88', '#B9C46A2A', '#B9C46A00']));
     c.drawRRect(round(-2.2, -5, 4.4, 16, 2), fill('#C6CC84')); c.drawRRect(round(-1, -4, 1.4, 14, 0.6), fill('#F1F2CE')); c.drawRRect(round(-2.8, -7, 5.6, 4, 0.8), fill('#2A3335')); c.drawRRect(round(-2.8, 8.6, 5.6, 3, 0.8), fill('#2A3335'));
@@ -234,7 +335,8 @@ const lightPiece: Piece = (c, lv) => {
   }
 };
 
-const weapon: Piece = (c, lv) => {
+const weapon: Piece = (c, lv, alt) => {
+  if (alt) return second(c, 'weapon', lv);
   // Held at (0, 0), pointing up
   if (lv === 1) {
     solid(c, 'M-2.8 -4 L-3 -20 C-2.6 -26 0 -31 2.4 -33 C3.4 -26 3.2 -14 2.8 -4 Z', '#8D999B', 2.6, { lit: 0.9, inside: () => { c.drawPath(shape('M0.6 -28 L0.4 -6'), line('#3A4548', 1)); stain(c, [[0, -10, 3]], '#7A4526', 0.6); wear(c, [-3, -30, 6, 26], 10, '#E2EAE8', 3, 0.6, 0.5); } });
@@ -247,7 +349,8 @@ const weapon: Piece = (c, lv) => {
   }
 };
 
-const computer: Piece = (c, lv) => {
+const computer: Piece = (c, lv, alt) => {
+  if (alt) return second(c, 'computer', lv);
   if (lv === 1) {
     c.drawRRect(round(-7, -2.2, 14, 4.4, 1), fill('#1E1610')); c.drawCircle(0, 0, 5.4, fill('#0F0B07')); c.drawCircle(0, 0, 4.8, grad(-4, -4, 4, 4, ['#C2A264', '#5A4420'])); c.drawCircle(0, 0, 3.6, fill(BONE)); c.drawLine(0, 0, 1.8, -2, line('#7A1F18', 0.9)); c.drawPath(shape('M-2.6 0 h0.8 M0 -2.6 v0.8 M1.9 0.4 h0.7'), line('#1B1512', 0.6));
   } else {
@@ -259,22 +362,42 @@ const computer: Piece = (c, lv) => {
 /** Everything worn on the head, in head units. */
 function head(c: SkCanvas, gear: GearLevels, look: Look, open: boolean) {
   drawFace(c, look, open, gear.breathing > 0);
-  if (gear.mask > 0) maskPiece(c, art(gear.mask));
-  if (gear.breathing > 0) mouthpiece(c, art(gear.breathing));
+  if (gear.mask > 0) maskPiece(c, art(gear.mask), gear.alt?.mask);
+  if (gear.breathing > 0) mouthpiece(c, hasTank(gear) ? 2 : 1);
 }
 
 /** Masked head for the picture on the phone's home screen. */
-export const drawIconHead = (c: SkCanvas, look: Look) => head(c, { mask: 2, breathing: 2 } as GearLevels, look, true);
+export const drawIconHead = (c: SkCanvas, look: Look) => head(c, { mask: 2, breathing: 2 } as unknown as GearLevels, look, true);
 
+/** Air on the back, not just a snorkel. */
+const hasTank = (gear: GearLevels) => gear.breathing > 1 || (gear.breathing === 1 && !!gear.alt?.breathing);
+const holdsTorch = (gear: GearLevels) => gear.light > 1 && !gear.alt?.light;
 const art = (lv: number) => Math.min(lv, 2); // drawings exist up to level 2 for now
 
 // ---------- Ready-made parts ----------
 
-/** Every moving part of one diver, drawn once. Make a new set only when the look or the gear changes. */
-export function bakeDiver(gear: GearLevels, look: Look, res: number) {
+interface Side { thigh: Sprite; shin: Sprite; upper: Sprite; fore: Sprite; foot: Sprite; hand: Sprite }
+export interface DiverParts {
+  atlas: Atlas; gear: GearLevels; near: Side; far: Side;
+  chest: Sprite; hips: Sprite; bodyBack: Sprite; head: Sprite; blink: Sprite; headBack: Sprite;
+  backHair: Sprite | null; bottle: Sprite | null; bag: Sprite | null; weapon: Sprite | null; gauge: Sprite | null; beam: Sprite | null;
+}
+
+// Which parts look different when one kind of gear changes
+const TOUCHES: Record<Exclude<Slot, 'suit'>, string[]> = {
+  breathing: ['chest', 'bodyBack', 'head', 'blink', 'bottle'], mask: ['head', 'blink'], fins: ['foot'], light: ['chest', 'hand', 'beam'], weapon: ['weapon'],
+  buoyancy: ['chest', 'hips', 'bodyBack'], bag: ['bag'], gloves: ['hand'], computer: ['chest', 'gauge'],
+};
+
+/**
+ * Every moving part of one diver, drawn once. Make a new set only when the look or the gear changes.
+ * `like` = a finished diver (same look and size) that differs only in the slot `changed`: its other parts are used again.
+ */
+export function bakeDiver(gear: GearLevels, look: Look, res: number, like?: DiverParts, changed?: Slot): DiverParts {
   const atlas = new Atlas(res > 1.6 ? 2048 : 1024);
   const skin = SKINS[look.skin], s = suitOf(gear.suit);
-  const part = (key: string, box: Box, draw: (c: SkCanvas) => void) => atlas.bake(key, box, res, draw);
+  const part = (key: string, box: Box, draw: (c: SkCanvas) => void) =>
+    (like && changed && changed !== 'suit' && !TOUCHES[changed].some((k) => key.startsWith(k)) && like.atlas.get(key)) || atlas.bake(key, box, res, draw);
   const thin = look.body === 'girl' ? 0.84 : 1;
   const shaded = (hex: string, far: boolean) => { // the far arm and leg are in shadow
     if (!far) return hex;
@@ -300,10 +423,10 @@ export function bakeDiver(gear: GearLevels, look: Look, res: number) {
       shin: limb('shin', SHIN, 42, worn ? skin : s, worn ? 'M-2 3 C-5 12 -4 20 -1 27 M3 4 C4 14 3 24 2 34 M-4 0 C-1 2 3 2 6 0' : '', worn ? undefined : (c) => { const p = 'M-3 1 C2 -3 8 -2 8.4 3 L6.4 28 C4 32 0 31 -1.6 28 Z'; plate(c, p, [[2.6, 3], [2.4, 26]], 7); dim(c, p); }),
       upper: limb('upper', UPPER, 32, worn ? skin : s, 'M5 4 C2 8 -3 9 -7 7 M3 10 C1 15 1 21 2 26 M-3 12 C-4 18 -3 23 -1 27', worn ? undefined : (c) => { const p = 'M-10 -9 C-4 -14 6 -14 10.5 -8 L10 8 C4 13 -5 13 -10 8 Z'; plate(c, p, [[-6.6, 4], [6.6, 4], [0, -9]], 9); c.drawPath(shape('M-10 0 C-4 4 5 4 10 0'), line('#0B1215', 1.1, 0.8)); dim(c, p); }),
       fore: limb('fore', FORE, 28, worn ? skin : s, 'M-1 1 C-3 8 -2 14 0 21 M3 3 C4 9 3 15 2 20', worn ? undefined : (c) => c.drawPath(shape('M-7 7 C-2 9 3 9 7 7 M-6 15 C-2 17 3 17 6 15'), line('#04080A', 1, 0.7))),
-      foot: part(`foot${far}`, [-12, -20, 74, 33], (c) => { if (gear.fins > 0) foot(c, art(gear.fins)); else bareFoot(c, look); if (far) { const p = Skia.Paint(); p.setColor(Skia.Color('#060C10')); p.setAlphaf(0.4); p.setBlendMode(BlendMode.SrcATop); c.drawPaint(p); } }),
-      hand: part(`hand${far}`, far && gear.light > 1 ? [-36, -14, 72, 130] : [-9, -14, 18, 32], (c) => {
-        if (far && gear.light > 1) at(c, 1, 8, 0, 1, () => lightPiece(c, art(gear.light)));
-        hand(c, art(gear.gloves), look);
+      foot: part(`foot${far}`, [-12, -20, 94, 33], (c) => { if (gear.fins > 0) foot(c, art(gear.fins), gear.alt?.fins); else bareFoot(c, look); if (far) { const p = Skia.Paint(); p.setColor(Skia.Color('#060C10')); p.setAlphaf(0.4); p.setBlendMode(BlendMode.SrcATop); c.drawPaint(p); } }),
+      hand: part(`hand${far}`, far && holdsTorch(gear) ? [-36, -14, 72, 130] : [-9, -14, 18, 32], (c) => {
+        if (far && holdsTorch(gear)) at(c, 1, 8, 0, 1, () => lightPiece(c, art(gear.light)));
+        hand(c, art(gear.gloves), look, gear.alt?.gloves);
       }),
     };
   };
@@ -320,13 +443,14 @@ export function bakeDiver(gear: GearLevels, look: Look, res: number) {
     blink: face('blink', false),
     headBack: part('headBack', headBox, (c) => { c.scale(HEAD_K, HEAD_K); headBack(c, gear, look); }),
     backHair: ['straight', 'wavy', 'ponytail', 'locs', 'cornrows'].includes(look.hair) ? part('hair', [-19, -11, 22, 38], (c) => { c.scale(HEAD_K, HEAD_K); drawBackHair(c, look); }) : null,
-    bottle: gear.breathing > 1 ? part('bottle', [-10, -37, 20, 66], (c) => bottle(c, 2)) : null,
-    bag: gear.bag > 0 ? part('bag', [-17, -11, 34, 41], (c) => bagPiece(c, art(gear.bag))) : null,
-    weapon: gear.weapon > 0 ? part('weapon', [-8, -102, 16, 172], (c) => weapon(c, art(gear.weapon))) : null,
-    gauge: gear.computer === 1 ? part('gauge', [-8, -7, 16, 14], (c) => computer(c, 1)) : null,
+    bottle: hasTank(gear) ? part('bottle', [-13, -37, 26, 66], (c) => bottle(c, art(gear.breathing), gear.alt?.breathing)) : null,
+    bag: gear.bag > 0 ? part('bag', [-17, -15, 34, 46], (c) => bagPiece(c, art(gear.bag), gear.alt?.bag)) : null,
+    weapon: gear.weapon > 0 ? part('weapon', [-14, -102, 36, 172], (c) => weapon(c, art(gear.weapon), gear.alt?.weapon)) : null,
+    gauge: gear.computer > 0 && (gear.computer === 1 || gear.alt?.computer) ? part('gauge', [-8, -7, 16, 14], (c) => computer(c, art(gear.computer), gear.alt?.computer)) : null,
+    beam: gear.light > 1 && gear.alt?.light ? part('beam', [-34, 0, 68, 110], (c) => c.drawPath(shape('M-4 2 L-30 106 H30 L4 2 Z'), grad(0, 2, 0, 104, ['#F0E2B07A', '#F0E2B000']))) : null,
   };
 }
-export type DiverParts = ReturnType<typeof bakeDiver>;
+
 
 // ---------- Moving ----------
 
@@ -405,6 +529,7 @@ export function drawDiver(ctx: Ctx, d: DiverParts, p: Pose) {
     place(d.chest, 0, 0, c, (0.55 + 0.45 * wide) * p.breath, p.breath);
     ctx.globalAlpha = 1;
   }
+  if (d.beam && wide > 0.3) { from(0, 0, 15, -28, -c); ctx.globalAlpha = wide; place(d.beam, P.x, P.y, 62 + c + 2.6 * Math.max(0, -12 - p.head)); ctx.globalAlpha = 1; }
   from(neckX, neckY, 3, -15.5, p.head - c);
   if (wide < 0.62) place(d.headBack, P.x, P.y, c - p.head);
   if (wide > 0.3) {
@@ -463,11 +588,16 @@ const ICONS: Record<Slot, { draw: Piece; at: [number, number, number][] }> = {
   computer: { draw: computer, at: [[0, 0, 5.6], [0, 0.5, 3.8]] },
 };
 
+const SECOND_AT: Record<Exclude<Slot, 'suit'>, [number, number, number][]> = {
+  breathing: [[0, 0, 2], [0, -4, 1.35]], mask: [[-2, -1, 1.25], [-3, 0, 1.25]], fins: [[18, 0, 1.6], [34, -2, 0.98]], light: [[0, 2, 2.4], [0, 0, 3.7]],
+  weapon: [[2, 0, 1.15], [4, -12, 0.92]], buoyancy: [[0, -26, 1.9], [0, -23, 1.55]], bag: [[0, 10, 2.1], [0, 8, 2]], gloves: [[0, 2, 3], [0, 1, 2.7]], computer: [[0, 0, 5.6], [0, 0, 5.4]],
+};
+
 /** Gear icon in a 100 x 100 box. Locked gear is a dark silhouette. */
-export function drawGearIcon(c: SkCanvas, slot: Slot, level: number, locked: boolean) {
+export function drawGearIcon(c: SkCanvas, { slot, level, alt }: GearPiece, locked: boolean) {
   const lv = art(level);
   const { draw, at: where } = ICONS[slot];
-  const [x, y, s] = where[lv - 1];
+  const [x, y, s] = slot !== 'suit' && alt ? SECOND_AT[slot][lv - 1] : where[lv - 1];
   if (locked) {
     const p = Skia.Paint();
     p.setColorFilter(Skia.ColorFilter.MakeBlend(Skia.Color('#05090C'), BlendMode.SrcIn));
@@ -476,6 +606,9 @@ export function drawGearIcon(c: SkCanvas, slot: Slot, level: number, locked: boo
   c.translate(50, 50);
   c.scale(s, s);
   c.translate(-x, -y);
-  draw(c, lv);
+  if (slot !== 'suit' && alt) {
+    if (slot === 'weapon') c.rotate(40, x, y);
+    second(c, slot, lv);
+  } else draw(c, lv);
   c.restore();
 }

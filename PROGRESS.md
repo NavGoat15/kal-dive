@@ -4,7 +4,7 @@ Phone game that runs as a website: https://navgoat15.github.io/kal-dive/ (user's
 The user is new to coding: explain in plain words, stop after each stage and wait for "continue".
 
 ## Done
-- **Stage 1, playable core:** zone 1, joystick, air, health, loot, chests, coins, bag, surfacing, rescue (lose half the bag), results, saving, 10 m checkpoint, Home, Market (sell + Level 1-2 gear), Diver page, vibration and reset in Settings.
+- **Stage 1, playable core:** zone 1, joystick, air, health, loot, chests, coins, bag, surfacing, rescue (lose half the bag), results, saving, 10 m checkpoint, Home, Market (sell + shop), Diver page, vibration and reset in Settings.
 
 - **Added on request after stage 1:** menu order Diver, Quests, Home, Market, Map; red "!" on a menu item when there is something to do; diver creator on first start and from the face circle on Home (`data/looks.ts`, `art/face.ts`, `ui/LookEditor.tsx`); blue chests with gear to wear (`GEAR_CHEST_*` in `data/tuning.ts`).
 
@@ -17,6 +17,12 @@ Safe point before it: git tag `backup-before-drowned-steel`.
 - Decisions: font Barlow Condensed (free license, files in `public/`, works offline). Zone 1 is "Storm Shallows" (was Sunny), zone 2 "Dead Reef". Some loot renamed to fit (duck -> Rusted compass, spoon -> Silver dagger, ...); ids and prices did not change, so saves are safe. Skin, hair and eye colors became natural tones with the same ids. The diver is about 20% bigger in the water and has a soft light behind them, so they stay visible in daylight. Water is dark but never black in zone 1.
 - **Part 2, swimming (live):** `art/swim.ts` keeps the body's memory (`Motion`) and gives a `Pose`; `art/diver.ts` draws it. States: swim, glide, float, reach for items, hurt, low air. Left/right turns roll through the back view.
 - Decisions: thumb response was made a little quicker (6 instead of 5) and letting go now glides about 3 times longer (1.9). With a lamp the front arm holds it ahead; with empty hands the arms pull. A diver holding both spear and lamp shows low air by gasping only.
+- **Part 3, dive shop (live):** `ui/Shop.tsx` (crates, open box, item on the diver, hold to buy), `ui/sound.ts` (coins and thud made in code), items in `PAIRS` in `data/gear.ts`, second-item drawings in `SECOND` in `art/diver.ts`.
+- How items are stored: `gear[slot]` is still the level; `gear.alt[slot]` means the second item of that level. Old saves have no `alt`, so all their gear became the first item. Always use `itemOf`, `statsOf`, `wear`, never `GEAR.values` directly.
+- Decisions: gear of level N opens when the player owns the level N suit (the suit is the "deepest zone"); the next suit is always for sale. Only levels 1-2 can be bought, as before; levels 3-6 are dark shapes, and their second items get names, numbers and art together with their zones. Suits cannot be sold. "!" on Diver = new gear from a chest not looked at yet; "!" on Market = loot to sell, or a higher level you can pay for. Spare gear no longer causes "!".
+- Side effects of gear now matter in a dive: `reach` (pick-up distance) and `hands` (chest speed) are new stats.
+- Balance: 4.9 dives, 49 coins per dive (limits 3.75-6.25 and 30-50, both tested). Epic and Legendary loot became slightly rarer to pay for the bigger bags.
+- A button whose text changes while a finger is on it must put that text in a `pointerEvents="none"` view, or the browser never reports the finger lifting.
 - Old saves are tested by hand-made saves from both earlier versions.
 
 ## Speed rules (keep these in every stage)
@@ -30,8 +36,8 @@ Safe point before it: git tag `backup-before-drowned-steel`.
 
 ## Left for later on purpose
 - Weapon, gloves and light can be bought and worn, but do nothing until creatures and dark places exist. Suit health only matters for drowning so far.
-- Computer level 3+ effects, gear level 3+ art, sound and mute (stage 8), left-handed controls (needs the attack button), suit colors and other cosmetics (stage 7).
-- Quests will add about 20% income: check the zone 1 balance again in stage 4. Income is now about 49 per dive (target 40), dives 4.8 (target 5).
+- Computer level 3+ effects, gear level 3+ art, other sounds and a mute switch (stage 8), left-handed controls (needs the attack button), suit colors and other cosmetics (stage 7).
+- Quests will add about 20% income: check the zone 1 balance again in stage 4.
 - `BUILT_ZONES`, `COIN_VALUE`, `ZONE_INCOME[0]`, `CHEST_COINS` and the loot zone in `game/dive.ts` assume zone 1 only; so does the home arrow in `ui/DiveScreen.tsx`.
 
 - The "!" for Quests and Map is not wired yet: set it in `marks` in `App.tsx` when those pages are built.

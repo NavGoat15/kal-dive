@@ -110,7 +110,7 @@ function Pages({ onFps }: { onFps: (on: boolean) => void }) {
           </View>
         )}
         {page === 'Home' && <Home save={save} look={look} onEditLook={() => setMode('look')} setSave={setSave} onDive={startDive} onReset={() => setSave(NEW_SAVE)} />}
-        {page === 'Market' && <Market save={save} setSave={setSave} />}
+        {page === 'Market' && <Market save={save} look={look} setSave={setSave} />}
         {page === 'Diver' && <DiverPage save={save} look={look} setSave={setSave} />}
         {(page === 'Map' || page === 'Quests') && (
           <View style={s.soon}>

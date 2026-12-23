@@ -3,11 +3,11 @@ import { Skia, type SkCanvas, type SkSurface } from '@shopify/react-native-skia'
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Image, Modal, PixelRatio, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { bakeDiver, drawGearIcon, type DiverParts } from '../art/diver';
-import { drawCoin, drawIcon, drawItem, type IconName } from '../art/items';
+import { drawCoin, drawCrate, drawIcon, drawItem, type IconName } from '../art/items';
 import { BONE, grad, INK, RUST } from '../art/pen';
 import { context, type Ctx } from '../art/sprites';
 import { drawBackHair, drawFace } from '../art/face';
-import type { GearLevels, Slot } from '../data/gear';
+import type { GearLevels, GearPiece, Slot } from '../data/gear';
 import type { Look } from '../data/looks';
 
 export const C = {
@@ -74,8 +74,12 @@ export function ItemIcon({ id, size = 48 }: { id: string; size?: number }) {
   return <Drawing id={`item${id}`} size={size} draw={(c) => { c.translate(size / 2, size / 2); c.scale(size / 48, size / 48); drawItem(c, id); }} />;
 }
 
-export function GearIcon({ slot, level, locked = false, size = 56 }: { slot: Slot; level: number; locked?: boolean; size?: number }) {
-  return <Drawing id={`gear${slot}${level}${locked}`} size={size} draw={(c) => { c.scale(size / 100, size / 100); drawGearIcon(c, slot, level, locked); }} />;
+export function GearIcon({ slot, level, alt, locked = false, size = 56 }: GearPiece & { locked?: boolean; size?: number }) {
+  return <Drawing id={`gear${slot}${level}${!!alt}${locked}`} size={size} draw={(c) => { c.scale(size / 100, size / 100); drawGearIcon(c, { slot, level, alt }, locked); }} />;
+}
+
+export function Crate({ part, size }: { part: 'inside' | 'front' | 'lid'; size: number }) {
+  return <Drawing id={`crate${part}`} size={size} draw={(c) => { c.scale(size / 100, size / 100); drawCrate(c, part); }} />;
 }
 
 /** The diver's face in a steel frame. */
@@ -138,12 +142,11 @@ export function Animated2D({ width, height, sharp, opaque = false, draw }: { wid
   return <canvas ref={canvas} style={{ width, height, display: 'block', pointerEvents: 'none' }} />;
 }
 
-/** The parts of one diver, drawn again only when the look or gear changes. */
-/** More than 5 image pixels per unit only costs time: nobody sees the difference. */
-export function useDiver(gear: GearLevels, look: Look, res: number): DiverParts {
+/** The parts of one diver, drawn again only when the look or gear changes. `like` and `changed`: see bakeDiver. */
+export function useDiver(gear: GearLevels, look: Look, res: number, like?: DiverParts, changed?: Slot): DiverParts {
   const key = JSON.stringify([gear, { ...look, name: '' }, res]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the key holds everything that matters
-  const parts = useMemo(() => bakeDiver(gear, look, Math.min(res, 5)), [key]);
+  const parts = useMemo(() => bakeDiver(gear, look, Math.min(res, 5), like, changed), [key]); // sharper than 5 costs time and cannot be seen
   useEffect(() => () => parts.atlas.free(), [parts]);
   return parts;
 }

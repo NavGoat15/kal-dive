@@ -1,10 +1,9 @@
 // Draws the dive (drawDive) and the storm behind the diver on the Home page (drawStorm and the pieces after it).
 // The first half draws every piece once, before the dive. The second half only moves those images around.
 import type { SkCanvas } from '@shopify/react-native-skia';
-import { GEAR } from '../data/gear.ts';
 import { LOOT, LOOT_RARITY } from '../data/loot.ts';
 import type { Look } from '../data/looks';
-import { CHEST_SECONDS, VIEW_WIDTH, WORLD_WIDTH } from '../data/tuning.ts';
+import { VIEW_WIDTH, WORLD_WIDTH } from '../data/tuning.ts';
 import { CHECKPOINTS, yAtDepth, ZONE_Y, ZONES } from '../data/zones.ts';
 import { BUILT_BOTTOM, ROPE_X, wallLeft, wallRight, type Dive, type Ledge } from '../game/dive.ts';
 import { bakeDiver, drawDiver } from './diver.ts';
@@ -262,7 +261,7 @@ function strip(stops: [y: number, color: string, alpha?: number][], from: number
 /** All the heavy drawing for one dive. Runs before the dive clock starts. */
 export function newView(d: Dive, look: Look, res: number): View {
   const atlas = new Atlas();
-  const clear = 135 * (1 + GEAR.mask.values[d.gear.mask] / 100) + (d.gear.mask > 0 ? 35 : 0);
+  const clear = 135 * (1 + d.stats.view / 100) + (d.gear.mask > 0 ? 35 : 0);
   const tiles = Math.ceil((BUILT_BOTTOM + 800) / CLIFF_TILE);
   return {
     camX: d.x, camY: d.y, body: newMotion(),
@@ -428,7 +427,7 @@ export function drawDive(ctx: Ctx, d: Dive, v: View, w: number, h: number, dt: n
       ctx.lineWidth = 3.5;
       ctx.lineCap = 'butt';
       ctx.beginPath();
-      ctx.arc(o.x, o.y - 44, 11, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * o.hold) / CHEST_SECONDS);
+      ctx.arc(o.x, o.y - 44, 11, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * o.hold) / d.chestTime);
       ctx.stroke();
     }
   }
@@ -491,7 +490,7 @@ export function drawDive(ctx: Ctx, d: Dive, v: View, w: number, h: number, dt: n
   const reach = d.reach && { x: d.reach.x - d.x, y: d.reach.y - d.y, ago: d.t - d.reach.t };
   const pose = swim(v.body, {
     t, vx: d.vx, vy: d.vy, ix: d.ix, iy: d.iy, surface: d.y < 40, air: d.air / d.maxAir, hurt: d.t - d.hurtAt, reach,
-    lamp: d.gear.light > 1, armed: d.gear.weapon > 0,
+    lamp: d.gear.light > 1 && !d.gear.alt?.light, armed: d.gear.weapon > 0,
   }, dt);
   const lean = (pose.turn * Math.PI) / 180, mid = 16 * DIVER_SCALE; // the middle of the body, not of the spine, is at (x, y)
   ctx.save();

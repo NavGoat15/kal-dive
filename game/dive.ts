@@ -1,5 +1,5 @@
 // The rules of one dive. No drawing and no React here, so tests can run it directly.
-import { GEAR, MAX_GEAR_LEVEL, SLOTS, SUIT_SAFE_DEPTH, type GearLevels, type Slot } from '../data/gear.ts';
+import { MAX_GEAR_LEVEL, SLOTS, statsOf, SUIT_SAFE_DEPTH, type GearLevels, type GearPiece, type Stats } from '../data/gear.ts';
 import { CHEST_COINS, COIN_VALUE, LOOT, LOOT_BY_ID, LOOT_RARITY } from '../data/loot.ts';
 import {
   BASE_SPEED, CHEST_SECONDS, CHESTS_PER_DIVE, COINS_PER_DIVE, DROWN_DAMAGE, GEAR_CHEST_CHANCE, LOOT_PER_DIVE,
@@ -17,7 +17,6 @@ const SURFACE_ZONE = 45; // closer to the surface than this counts as "at the su
 export interface Ledge { x1: number; x2: number; y: number; r: number; look: number }
 export interface Loot { x: number; y: number; id: string; floating: boolean; taken: boolean }
 export interface Coin { x: number; y: number; taken: boolean }
-export interface GearPiece { slot: Slot; level: number }
 /** Brown chests hold loot (id). Blue chests hold gear that is better than all you own, or many coins if there is none left. */
 export interface Chest { x: number; y: number; id: string; blue: boolean; gear?: GearPiece; hold: number; open: boolean }
 export interface School { x: number; y: number; dir: number; look: number; scare: number }
@@ -34,6 +33,8 @@ export type DiveEvent =
 
 export interface Dive {
   gear: GearLevels;
+  stats: Stats;
+  chestTime: number; // seconds beside a chest to open it
   t: number;
   x: number; y: number; vx: number; vy: number;
   ix: number; iy: number; // the joystick, for drawing the body
@@ -77,14 +78,14 @@ export function ledgeGap(l: Ledge, x: number, y: number): number {
 }
 
 /**
- * Gear for a blue chest: always one level above the best piece owned in that slot, worn or not, and never above the
+ * Gear for a blue chest, one of the two items: always one level above the best piece owned in that slot, worn or not, and never above the
  * level of the zone. Undefined when nothing better is left. Suits are only sold, because they open new zones.
  */
 export function rollGear(owned: GearLevels, zone: number, rng: Rng): GearPiece | undefined {
   const cap = Math.min(MAX_GEAR_LEVEL, zone + 1);
   const slots = SLOTS.filter((s) => s !== 'suit' && owned[s] < cap);
   const slot = slots[Math.floor(rng() * slots.length)];
-  return slot && { slot, level: owned[slot] + 1 };
+  return slot && { slot, level: owned[slot] + 1, alt: rng() < 0.5 };
 }
 
 function makeLedges(rng: Rng): Ledge[] {
@@ -149,11 +150,11 @@ export function makeDive(gear: GearLevels, startDepth: number, unlocked: number[
 
   const x = ROPE_X + 50; // beside the rope
   const y = startDepth > 0 ? yAtDepth(startDepth) : SURFACE_Y;
-  const maxHp = GEAR.suit.values[gear.suit];
-  const maxAir = GEAR.breathing.values[gear.breathing];
+  const stats = statsOf(gear);
+  const { hp: maxHp, air: maxAir } = stats;
   return {
-    gear, t: 0, x, y, vx: 0, vy: 0, ix: 0, iy: 0, reach: null, hurtAt: -9, hp: maxHp, maxHp, air: maxAir, maxAir,
-    bag: [], bagMax: GEAR.bag.values[gear.bag], coins: 0, maxDepth: startDepth, zone: -1,
+    gear, stats, chestTime: CHEST_SECONDS / (stats.hands / 100), t: 0, x, y, vx: 0, vy: 0, ix: 0, iy: 0, reach: null, hurtAt: -9, hp: maxHp, maxHp, air: maxAir, maxAir,
+    bag: [], bagMax: stats.bag, coins: 0, maxDepth: startDepth, zone: -1,
     unlocked: [...unlocked], found: new Set(found), newFinds: [], gearFound: [],
     ledges, loot, coinSpots, chests, schools, bubbles: [],
     left: false, canGoHome: false, over: null, lost: [], events: [],
@@ -194,9 +195,9 @@ function tick(d: Dive, ix: number, iy: number, dt: number, rng: Rng) {
   d.iy = iy;
 
   // Swimming
-  const speed = BASE_SPEED * (GEAR.fins.values[d.gear.fins] / 100);
+  const speed = BASE_SPEED * (d.stats.speed / 100);
   const ease = 1 - Math.exp(-(Math.hypot(ix, iy) > 0.05 ? 6 : 1.9) * dt); // quick with the thumb down, a long glide without
-  let wantY = iy * speed * (1 + GEAR.buoyancy.values[d.gear.buoyancy] / 100);
+  let wantY = iy * speed * (1 + d.stats.lift / 100);
   // Unfinished water: a visible upward current that gets stronger the deeper you push.
   if (d.y > BUILT_BOTTOM) wantY -= ((d.y - BUILT_BOTTOM) / 260) * speed * 1.5;
   d.vx += (ix * speed - d.vx) * ease;
@@ -238,8 +239,9 @@ function tick(d: Dive, ix: number, iy: number, dt: number, rng: Rng) {
 
   // Picking things up
   d.fullTimer -= dt;
+  const reach = (DIVER_R + 20) * (d.stats.reach / 100);
   for (const l of d.loot) {
-    if (!l.taken && Math.hypot(l.x - d.x, l.y - d.y) < DIVER_R + 20) {
+    if (!l.taken && Math.hypot(l.x - d.x, l.y - d.y) < reach) {
       l.taken = takeItem(d, l.id);
       if (l.taken) d.reach = { x: l.x, y: l.y, t: d.t };
     }
@@ -257,7 +259,7 @@ function tick(d: Dive, ix: number, iy: number, dt: number, rng: Rng) {
     const near = Math.hypot(c.x - d.x, c.y - d.y) < DIVER_R + 48;
     if (near) d.reach = { x: c.x, y: c.y, t: d.t };
     c.hold = near ? c.hold + dt : Math.max(0, c.hold - dt * 2);
-    if (c.hold >= CHEST_SECONDS) {
+    if (c.hold >= d.chestTime) {
       if (c.gear) {
         c.open = true;
         d.gearFound.push(c.gear);
@@ -270,7 +272,7 @@ function tick(d: Dive, ix: number, iy: number, dt: number, rng: Rng) {
         c.open = true;
         d.coins += CHEST_COINS[0];
         d.events.push({ type: 'coin', amount: CHEST_COINS[0] });
-      } else c.hold = CHEST_SECONDS;
+      } else c.hold = d.chestTime;
     }
   }
 

@@ -31,6 +31,8 @@ export class Atlas {
   /** How many more new drawings may be made now. After that, `bake` throws NOT_NOW; the finished ones are kept. */
   allowed = Infinity;
 
+  get(key: string) { return this.done.get(key); }
+
   /** `res` = image pixels for each drawing unit. */
   bake(key: string, box: Box, res: number, draw: (c: SkCanvas) => void): Sprite {
     const have = this.done.get(key);

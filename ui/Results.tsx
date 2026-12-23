@@ -2,7 +2,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LOOT_BY_ID, LOOT_RARITY } from '../data/loot';
-import { GEAR, RARITY } from '../data/gear';
+import { itemOf, RARITY, samePiece } from '../data/gear';
 import { bagValue, type Dive } from '../game/dive';
 import { equip, type Save } from '../game/save';
 import { Button, C, Card, Coins, GearIcon, ItemIcon, T } from './kit';
@@ -23,13 +23,13 @@ export function Results({ dive, save, setSave, onMarket, onAgain, onHome }: { di
           <Card style={s.stat}><T color={C.soft}>Coins</T><Coins n={dive.coins} size={22} /></Card>
         </View>
         {dive.gearFound.map((g) => {
-          const at = save.spares.findIndex((x) => x.slot === g.slot && x.level === g.level && x.level > save.gear[x.slot]);
+          const at = save.spares.findIndex((x) => samePiece(x, g));
           return (
             <Card key={g.slot} style={[s.item, { borderWidth: 1.5, borderColor: RARITY[g.level].color }]}>
-              <GearIcon slot={g.slot} level={g.level} size={60} />
+              <GearIcon {...g} size={60} />
               <View style={{ flex: 1 }}>
                 <T bold size={13} color={C.gold}>Gear from a chest</T>
-                <T bold size={17}>{GEAR[g.slot].names[g.level - 1]}</T>
+                <T bold size={17}>{itemOf(g).name}</T>
               </View>
               {at >= 0 ? <Button kind="main" title="Put it on" onPress={() => setSave(equip(save, at))} /> : <T bold color={C.good}>Wearing it</T>}
             </Card>

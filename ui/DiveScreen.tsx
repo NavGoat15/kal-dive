@@ -5,12 +5,12 @@ import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { drawDive, freeView, newView, warmUp } from '../art/ocean';
-import { GEAR, RARITY } from '../data/gear';
+import { itemOf, RARITY, type GearPiece } from '../data/gear';
 import type { Look } from '../data/looks';
 import { LOOT_BY_ID, LOOT_RARITY } from '../data/loot';
 import { VIEW_WIDTH } from '../data/tuning';
 import { depthAt, ZONES } from '../data/zones';
-import { BUILT_BOTTOM, makeDive, rescue, ROPE_X, step, type Dive, type DiveEvent, type GearPiece } from '../game/dive';
+import { BUILT_BOTTOM, makeDive, rescue, ROPE_X, step, type Dive, type DiveEvent } from '../game/dive';
 import { ownedGear, type Save } from '../game/save';
 import { Animated2D, Button, C, Coins, GearIcon, Icon, Sheet, sharpness, T } from './kit';
 import { Settings } from './Settings';
@@ -28,7 +28,7 @@ function eventToast(e: DiveEvent): Toast | null {
       const l = LOOT_BY_ID[e.id];
       return { text: `${e.first ? 'New: ' : ''}${l.name}  +${l.value}`, color: LOOT_RARITY[l.rarity].color };
     }
-    case 'gear': return { text: GEAR[e.piece.slot].names[e.piece.level - 1], color: RARITY[e.piece.level].color, big: true, gear: e.piece };
+    case 'gear': return { text: itemOf(e.piece).name, color: RARITY[e.piece.level].color, big: true, gear: e.piece };
     case 'treasure': return { text: `Sealed treasure  +${e.amount} coins`, color: C.gold, big: true };
     case 'bagFull': return { text: 'Your bag is full. Swim home', color: C.gold };
     case 'lowAir': return { text: 'Air is running low', color: C.red };
@@ -64,7 +64,7 @@ const Messages = memo(function Messages({ show, first }: { show: RefObject<(t: T
   }, [show]);
   return (
     <View style={[s.toast, { borderColor: toast.color }, fade(on, 180, 10)]}>
-      {toast.gear && <GearIcon slot={toast.gear.slot} level={toast.gear.level} size={64} />}
+      {toast.gear && <GearIcon {...toast.gear} size={64} />}
       <View style={{ flexShrink: 1 }}>
         {toast.gear && <T bold size={13} color={C.soft}>You found gear</T>}
         <T bold size={toast.big ? 22 : 15} color={toast.big ? toast.color : C.ink}>{toast.text}</T>
@@ -269,7 +269,7 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
       <Hud dive={dive} save={save} update={updateHud} onPause={pause} onHome={home} />
       <View pointerEvents="none" style={[s.middle, { top: inset.top + 136 }]}><Messages show={showToast} first={reward} /></View>
       {/* The reward picture is made now, unseen, so opening the chest does not have to wait for it */}
-      {reward.gear && <View pointerEvents="none" style={{ position: 'absolute', opacity: 0 }}><GearIcon slot={reward.gear.slot} level={reward.gear.level} size={64} /></View>}
+      {reward.gear && <View pointerEvents="none" style={{ position: 'absolute', opacity: 0 }}><GearIcon {...reward.gear} size={64} /></View>}
 
       {paused === 'menu' && (
         <Sheet title="Paused" onClose={() => setPaused(null)}>

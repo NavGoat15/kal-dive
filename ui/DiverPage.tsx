@@ -2,10 +2,11 @@ import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { drawDiver } from '../art/diver';
 import { standPose } from '../art/swim';
-import { GEAR, gearText, RARITY, SLOTS, type Slot } from '../data/gear';
+import { GEAR, itemOf, RARITY, SLOTS, STATS, statsOf, statText, wear, wornPiece, type Slot, type Stat } from '../data/gear';
 import type { Look } from '../data/looks';
-import { betterSpare, equip, type Save } from '../game/save';
+import { equip, hasFresh, seen, type Save } from '../game/save';
 import { Animated2D, Button, C, Card, Coins, GearIcon, Mark, Sheet, sharpness, T, useDiver } from './kit';
+import { Compare } from './Shop';
 
 export function DiverPage({ save, look, setSave }: { save: Save; look: Look; setSave: (s: Save) => void }) {
   const { width } = useWindowDimensions();
@@ -20,16 +21,17 @@ export function DiverPage({ save, look, setSave }: { save: Save; look: Look; set
       {slots.map((slot) => {
         const lv = save.gear[slot];
         return (
-          <Pressable key={slot} accessibilityRole="button" accessibilityLabel={GEAR[slot].label} onPress={() => setOpen(slot)} style={[s.slot, { borderColor: RARITY[lv].color }]}>
-            {lv > 0 ? <GearIcon slot={slot} level={lv} size={56} /> : <T size={11} lines={1} color={C.soft}>{GEAR[slot].label}</T>}
-            {betterSpare(save, slot) >= 0 && <Mark />}
+          <Pressable key={slot} accessibilityRole="button" accessibilityLabel={GEAR[slot].label} onPress={() => { setOpen(slot); if (hasFresh(save, slot)) setSave(seen(save, slot)); }} style={[s.slot, { borderColor: RARITY[lv].color }]}>
+            {lv > 0 ? <GearIcon {...wornPiece(save.gear, slot)} size={56} /> : <T size={11} lines={1} color={C.soft}>{GEAR[slot].label}</T>}
+            {hasFresh(save, slot) && <Mark />}
           </Pressable>
         );
       })}
     </View>
   );
   const lv = open ? save.gear[open] : 0;
-  const found = open ? betterSpare(save, open) : -1;
+  const stats = statsOf(save.gear);
+  const others = save.spares.map((g, i) => ({ g, i })).filter(({ g }) => g.slot === open).sort((a, b) => b.g.level - a.g.level);
   return (
     <ScrollView contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 18, paddingBottom: 24, gap: 14 }}>
       <View style={s.stage}>
@@ -44,8 +46,8 @@ export function DiverPage({ save, look, setSave }: { save: Save; look: Look; set
       </View>
       <Card>
         <T bold caps size={17} style={{ marginBottom: 6 }}>Total stats</T>
-        {SLOTS.map((slot) => (
-          <View key={slot} style={s.line}><T color={C.soft}>{GEAR[slot].effect}</T><T bold style={{ flexShrink: 1, textAlign: 'right' }}>{gearText(slot, save.gear[slot])}</T></View>
+        {(Object.keys(STATS) as Stat[]).map((k) => (
+          <View key={k} style={s.line}><T color={C.soft}>{STATS[k].label}</T><T bold style={{ flexShrink: 1, textAlign: 'right' }}>{statText(k, stats[k])}</T></View>
         ))}
       </Card>
       <Card>
@@ -56,18 +58,29 @@ export function DiverPage({ save, look, setSave }: { save: Save; look: Look; set
         <View style={s.line}><T color={C.soft}>Dives</T><T bold>{save.dives}</T></View>
       </Card>
       {open && (
-        <Sheet title={lv > 0 ? GEAR[open].names[lv - 1] : `${GEAR[open].label}: empty`} onClose={() => setOpen(null)}>
-          {lv > 0 && <View style={{ alignItems: 'center' }}><GearIcon slot={open} level={lv} size={110} /><T bold color={RARITY[lv].color}>{RARITY[lv].name}</T></View>}
-          <T size={17} style={{ textAlign: 'center' }}>{GEAR[open].effect}: {gearText(open, lv)}</T>
-          {found >= 0 && (
-            <Card style={{ alignItems: 'center', gap: 8, backgroundColor: C.deep }}>
-              <T bold color={C.soft}>You found this in a chest</T>
-              <GearIcon slot={open} level={save.spares[found].level} size={84} />
-              <T bold size={17}>{GEAR[open].names[save.spares[found].level - 1]}</T>
-              <T>{GEAR[open].effect}: {gearText(open, lv)} → {gearText(open, save.spares[found].level)}</T>
-              <Button kind="main" title="Put it on" style={{ alignSelf: 'stretch' }} onPress={() => { setSave(equip(save, found)); setOpen(null); }} />
-            </Card>
-          )}
+        <Sheet title={GEAR[open].label} onClose={() => setOpen(null)}>
+          {lv > 0 ? (
+            <View style={{ alignItems: 'center', gap: 2 }}>
+              <GearIcon {...wornPiece(save.gear, open)} size={96} />
+              <T bold size={18}>{itemOf(wornPiece(save.gear, open)).name}</T>
+              <T bold size={13} color={RARITY[lv].color}>{RARITY[lv].name}  ·  Wearing it</T>
+              <T color={C.soft} style={{ textAlign: 'center' }}>{itemOf(wornPiece(save.gear, open)).about}</T>
+            </View>
+          ) : <T color={C.soft} style={{ textAlign: 'center' }}>Nothing worn here</T>}
+          {others.length === 0 && <T color={C.soft} style={{ textAlign: 'center' }}>You own no other piece. Look in the Market.</T>}
+          <ScrollView style={{ maxHeight: 320 }} contentContainerStyle={{ gap: 10 }}>
+            {others.map(({ g, i }) => (
+              <Card key={i} style={{ gap: 8, backgroundColor: C.deep }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <GearIcon {...g} size={52} />
+                  <View style={{ flex: 1 }}><T bold size={16}>{itemOf(g).name}</T><T bold size={13} color={RARITY[g.level].color}>{RARITY[g.level].name}</T></View>
+                  <Button kind="main" title="Put it on" size={14} onPress={() => { setSave(equip(save, i)); setOpen(null); }} />
+                </View>
+                <Compare from={save.gear} to={wear(save.gear, g)} />
+              </Card>
+            ))}
+          </ScrollView>
+          <Button title="Close" onPress={() => setOpen(null)} />
         </Sheet>
       )}
     </ScrollView>
