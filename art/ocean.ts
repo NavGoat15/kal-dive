@@ -1,6 +1,7 @@
 // Draws the dive (drawDive) and the calm background behind the diver on the Home page (drawBeach).
 import { ClipOp, Skia, type SkCanvas, type SkPicture } from '@shopify/react-native-skia';
 import { GEAR } from '../data/gear.ts';
+import type { Look } from '../data/looks';
 import { LOOT_BY_ID, LOOT_RARITY } from '../data/loot.ts';
 import { CHEST_SECONDS, VIEW_WIDTH, WORLD_WIDTH } from '../data/tuning.ts';
 import { CHECKPOINTS, yAtDepth, ZONE_Y, ZONES } from '../data/zones.ts';
@@ -108,7 +109,7 @@ function bubble(c: SkCanvas, x: number, y: number, r: number, alpha: number) {
 export interface View { camX: number; camY: number; facing: number; tilt: number; flash: number }
 export const newView = (d: Dive): View => ({ camX: d.x, camY: d.y, facing: 1, tilt: 30, flash: 0 });
 
-export function drawDive(c: SkCanvas, d: Dive, v: View, w: number, h: number, dt: number) {
+export function drawDive(c: SkCanvas, d: Dive, look: Look, v: View, w: number, h: number, dt: number) {
   const scale = w / VIEW_WIDTH;
   const vh = h / scale;
   const t = d.t;
@@ -200,8 +201,8 @@ export function drawDive(c: SkCanvas, d: Dive, v: View, w: number, h: number, dt
     if (!sees(o.x, o.y, 60)) continue;
     c.save();
     c.translate(o.x, o.y);
-    if (!o.open) drawGlow(c, '#FFE58A', 46);
-    c.drawPicture(still(`chest${o.open}`, (k) => drawChest(k, o.open)));
+    if (!o.open) drawGlow(c, o.gear ? '#5CC8FF' : '#FFE58A', o.gear ? 64 : 46);
+    c.drawPicture(still(`chest${o.open}${!!o.gear}`, (k) => drawChest(k, o.open, !!o.gear)));
     if (o.hold > 0 && !o.open) {
       c.drawCircle(0, -44, 15, fill('#0B3A53', 0.45));
       c.drawArc(rect(-11, -55, 22, 22), -90, (360 * o.hold) / CHEST_SECONDS, false, line('#FFE58A', 5));
@@ -237,7 +238,7 @@ export function drawDive(c: SkCanvas, d: Dive, v: View, w: number, h: number, dt
   c.save();
   c.translate(d.x, d.y + Math.sin(t * 1.8) * 3);
   c.scale(DIVER_SCALE, DIVER_SCALE);
-  drawDiver(c, d.gear, { t, swim: 1, power: move, facing: v.facing, tilt: v.tilt });
+  drawDiver(c, d.gear, look, { t, swim: 1, power: move, facing: v.facing, tilt: v.tilt });
   c.restore();
 
   // Sky and waves

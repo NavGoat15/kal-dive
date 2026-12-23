@@ -1,9 +1,10 @@
 // The diver and every piece of gear. Each piece is one function, used both on the diver and as its market icon.
 import { BlendMode, Skia, type SkCanvas } from '@shopify/react-native-skia';
 import type { GearLevels, Slot } from '../data/gear.ts';
+import { SKINS, type Look } from '../data/looks';
+import { drawBackHair, drawFace } from './face';
 import { fill, grad, line, radial, rect, round, shape } from './pen.ts';
 
-const SKIN = '#F2BC94', SKIN_SHADE = '#E0A078', HAIR = '#5B3A29', HAIR_LIGHT = '#7A5240';
 const rad = (deg: number) => (deg * Math.PI) / 180;
 
 const SUITS = [
@@ -11,15 +12,16 @@ const SUITS = [
   { body: ['#2C5566', '#173543'], trim: '#35C27E', limb: '#234959' },
 ];
 
-type Piece = (c: SkCanvas, lv: number) => void;
+type Piece = (c: SkCanvas, lv: number, skin?: string) => void;
+const ICON_SKIN = SKINS.light.base;
 
-const torso: Piece = (c, lv) => {
+const torso: Piece = (c, lv, skin = ICON_SKIN) => {
   const s = SUITS[lv - 1];
   c.drawRRect(round(-24, -34, 48, 66, 21), grad(-20, -30, 22, 30, s.body));
   if (lv === 1) {
     // Tank-top cut: skin at the shoulders and chest, two straps, and a patched hole
-    c.drawPath(shape('M-24 -8 C-24 -26 -18 -34 -8 -34 H8 C18 -34 24 -26 24 -8 C20 -14 17 -18 16 -20 H-14 C-17 -18 -20 -14 -24 -8 Z'), fill(SKIN));
-    c.drawPath(shape('M-15 -20 C-10 -10 14 -10 17 -20 L17 -16 H-15 Z'), fill(SKIN));
+    c.drawPath(shape('M-24 -8 C-24 -26 -18 -34 -8 -34 H8 C18 -34 24 -26 24 -8 C20 -14 17 -18 16 -20 H-14 C-17 -18 -20 -14 -24 -8 Z'), fill(skin));
+    c.drawPath(shape('M-15 -20 C-10 -10 14 -10 17 -20 L17 -16 H-15 Z'), fill(skin));
     c.drawPath(shape('M-14 -31 C-14 -16 -6 -11 2 -11 C10 -11 17 -16 17 -31'), line(s.body[0], 6.5));
     c.drawPath(shape('M-11 -31 C-11 -19 -5 -14 2 -14 C9 -14 14 -19 14 -31'), line(s.trim, 2));
     c.drawRRect(round(-14, 10, 12, 11, 3), fill('#A3AEB6'));
@@ -31,10 +33,10 @@ const torso: Piece = (c, lv) => {
   }
 };
 
-const foot: Piece = (c, lv) => {
+const foot: Piece = (c, lv, skin = ICON_SKIN) => {
   if (lv === 0) {
-    c.drawRRect(round(-7, -3, 25, 12, 6), fill(SKIN));
-    c.drawPath(shape('M13 3 v3 M9 4 v2'), line(SKIN_SHADE, 1.2));
+    c.drawRRect(round(-7, -3, 25, 12, 6), fill(skin));
+    c.drawPath(shape('M13 3 v3 M9 4 v2'), line('#00000040', 1.2));
   } else if (lv === 1) {
     c.drawRRect(round(-9, -9, 18, 16, 6), fill('#5A6B77'));
     c.drawRRect(round(-9, -3, 30, 13, 6.5), grad(0, -3, 0, 10, ['#8597A3', '#5F717D']));
@@ -47,8 +49,8 @@ const foot: Piece = (c, lv) => {
   }
 };
 
-const hand: Piece = (c, lv) => {
-  if (lv === 0) c.drawCircle(0, 2, 7.5, fill(SKIN));
+const hand: Piece = (c, lv, skin = ICON_SKIN) => {
+  if (lv === 0) c.drawCircle(0, 2, 7.5, fill(skin));
   else if (lv === 1) {
     c.drawCircle(0, 3, 9, fill('#E9DDBF'));
     c.drawCircle(-5, 0, 4, fill('#E9DDBF'));
@@ -171,31 +173,6 @@ const computer: Piece = (c, lv) => {
   }
 };
 
-function head(c: SkCanvas, gear: GearLevels, t: number) {
-  // Hair behind the face
-  c.drawPath(shape('M-31 6 C-42 -14 -34 -40 -8 -41 C18 -44 36 -30 32 -8 C18 -14 4 -14 -8 -10 C-14 2 -18 14 -24 18 C-29 16 -31 12 -31 6 Z'), fill(HAIR));
-  c.drawCircle(3, 0, 29, grad(-10, -28, 14, 30, ['#F8CBA7', SKIN]));
-  c.drawCircle(-20, 5, 7, fill(SKIN));
-  c.drawCircle(-20, 5, 3.4, fill(SKIN_SHADE));
-  c.drawCircle(4, 11, 5, fill('#F29A86', 0.5));
-  c.drawCircle(28, 10, 3.6, fill('#F29A86', 0.5));
-  // Eyes, with a blink every few seconds
-  const blink = t % 3.7 < 0.13;
-  for (const [x, w] of [[9, 4.4], [24, 3.8]]) {
-    if (blink) c.drawLine(x - w, 0, x + w, 0, line('#33261F', 2.4));
-    else {
-      c.drawOval(rect(x - w, -7, w * 2, 13), fill('#33261F'));
-      c.drawCircle(x + 1.3, -3.4, 1.9, fill('#FFFFFF'));
-    }
-  }
-  if (gear.breathing === 0) c.drawPath(shape('M13 13 Q18 18 23 12.5'), line('#A85B45', 2.6));
-  // Messy fringe
-  c.drawPath(shape('M-28 0 C-33 -26 -14 -40 6 -39 C24 -39 34 -26 33 -12 C28 -14 25 -19 23 -23 C21 -16 15 -13 9 -13 C12 -16 13 -19 13 -22 C6 -14 -6 -12 -14 -11 C-20 -8 -23 -4 -28 0 Z'), fill(HAIR));
-  c.drawPath(shape('M-20 -22 C-12 -34 4 -36 14 -33'), line(HAIR_LIGHT, 3.4));
-  if (gear.mask > 0) maskPiece(c, art(gear.mask));
-  if (gear.breathing > 0) mouthpiece(c, art(gear.breathing));
-}
-
 const art = (lv: number) => Math.min(lv, 2); // drawings exist up to level 2 for now
 
 /** Draw a two-part limb with round joints. Angles: 0 = straight down, positive = toward the front. */
@@ -218,7 +195,9 @@ export interface Pose {
 }
 
 /** Draws the diver around (0, 0) = the middle of the body. About 200 units tall when upright. */
-export function drawDiver(c: SkCanvas, gear: GearLevels, p: Pose) {
+export function drawDiver(c: SkCanvas, gear: GearLevels, look: Look, p: Pose) {
+  const skin = SKINS[look.skin];
+  const slim = look.body === 'girl' ? 0.88 : 1;
   const { t, swim, power } = p;
   const suit = SUITS[art(gear.suit) - 1];
   const breathe = Math.sin(t * 2.1);
@@ -231,28 +210,37 @@ export function drawDiver(c: SkCanvas, gear: GearLevels, p: Pose) {
   c.scale(f, 1);
   c.rotate(p.tilt, 0, 0);
 
-  const leg = (x: number, side: number, skin: string) => {
+  const leg = (x: number, side: number, tone: string) => {
     const hip = mix(side * 3, 6 + side * amp * Math.sin(kick));
     const knee = hip - mix(0, 16 + amp * 0.6 * Math.sin(kick * 1 - side * 1.1));
-    const end = limb(c, x, 27, hip, 25, knee, 26, 16, skin, suit.limb);
+    const end = limb(c, x, 27, hip, 25, knee, 26, 16 * slim, tone, suit.limb);
     c.save();
     c.translate(end.x, end.y);
     c.rotate(-knee * swim + mix(0, 74), 0, 0);
-    foot(c, art(gear.fins));
+    foot(c, art(gear.fins), tone);
     c.restore();
   };
-  const arm = (x: number, a1: number, a2: number, skin: string) => {
-    const end = limb(c, x, -21, a1, 22, a2, 22, 13, skin, gear.suit > 1 ? suit.limb : undefined);
+  const arm = (x: number, a1: number, a2: number, tone: string) => {
+    const end = limb(c, x * slim, -21, a1, 22, a2, 22, 13 * slim, tone, gear.suit > 1 ? suit.limb : undefined);
     c.save();
     c.translate(end.x, end.y);
     c.rotate(-a2, 0, 0);
     if (x > 0 && gear.light > 1) lightPiece(c, art(gear.light));
-    hand(c, art(gear.gloves));
+    hand(c, art(gear.gloves), tone);
     c.restore();
     return end;
   };
 
+  const atHead = (draw: () => void) => {
+    c.save();
+    c.translate(2, -58 + breathe * 0.8);
+    c.rotate(-p.tilt * 0.72, -2, 24);
+    draw();
+    c.restore();
+  };
+
   // Behind the body
+  atHead(() => drawBackHair(c, look));
   if (gear.breathing > 1) { c.save(); c.translate(-29, -6); c.rotate(6, 0, 0); bottle(c, 2); c.restore(); }
   if (gear.bag > 0) {
     c.save();
@@ -261,13 +249,13 @@ export function drawDiver(c: SkCanvas, gear: GearLevels, p: Pose) {
     bagPiece(c, art(gear.bag));
     c.restore();
   }
-  arm(17, mix(17 + breathe * 2, 118 + 10 * Math.sin(kick * 0.35)), mix(26 + breathe * 2, 100 + 12 * Math.sin(kick * 0.35 + 0.6)), SKIN_SHADE);
-  leg(10, 1, SKIN_SHADE);
-  leg(-10, -1, SKIN);
+  arm(17, mix(17 + breathe * 2, 118 + 10 * Math.sin(kick * 0.35)), mix(26 + breathe * 2, 100 + 12 * Math.sin(kick * 0.35 + 0.6)), skin.shade);
+  leg(10, 1, skin.shade);
+  leg(-10, -1, skin.base);
 
   c.save();
-  c.scale(1 + breathe * 0.012, 1 + breathe * 0.008);
-  torso(c, art(gear.suit));
+  c.scale((1 + breathe * 0.012) * slim, 1 + breathe * 0.008);
+  torso(c, art(gear.suit), skin.base);
   if (gear.buoyancy > 0) belt(c, art(gear.buoyancy));
   c.restore();
   if (gear.light === 1) { c.save(); c.translate(15, -4); c.rotate(12, 0, 0); lightPiece(c, 1); c.restore(); }
@@ -276,17 +264,17 @@ export function drawDiver(c: SkCanvas, gear: GearLevels, p: Pose) {
     c.save(); c.translate(-5, 6); computer(c, 2); c.restore();
   }
 
-  c.save();
-  c.translate(2, -58 + breathe * 0.8);
-  c.rotate(-p.tilt * 0.72, -2, 24);
-  head(c, gear, t);
-  c.restore();
+  atHead(() => {
+    drawFace(c, look, t, gear.breathing > 0);
+    if (gear.mask > 0) maskPiece(c, art(gear.mask));
+    if (gear.breathing > 0) mouthpiece(c, art(gear.breathing));
+  });
 
   // Near arm on top, holding the weapon
   const a1 = mix(-16 - breathe * 2, -28 + 18 * Math.sin(kick * 0.35 + 2));
   const a2 = mix(-4 - breathe * 2, 22 + 16 * Math.sin(kick * 0.35 + 1.4));
   if (gear.weapon > 0) {
-    const kx = -18 + Math.sin(rad(a1)) * 22 + Math.sin(rad(a2)) * 22;
+    const kx = -18 * slim + Math.sin(rad(a1)) * 22 + Math.sin(rad(a2)) * 22;
     const ky = -21 + Math.cos(rad(a1)) * 22 + Math.cos(rad(a2)) * 22;
     c.save();
     c.translate(kx, ky);
@@ -294,7 +282,7 @@ export function drawDiver(c: SkCanvas, gear: GearLevels, p: Pose) {
     weapon(c, art(gear.weapon));
     c.restore();
   }
-  const wrist = arm(-18, a1, a2, SKIN);
+  const wrist = arm(-18, a1, a2, skin.base);
   if (gear.computer === 1) {
     c.save();
     c.translate(wrist.x - Math.sin(rad(a2)) * 13, wrist.y - Math.cos(rad(a2)) * 13);

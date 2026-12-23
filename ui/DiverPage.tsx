@@ -2,10 +2,11 @@ import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { drawDiver } from '../art/diver';
 import { GEAR, gearText, RARITY, SLOTS, type Slot } from '../data/gear';
-import type { Save } from '../game/save';
-import { Animated2D, C, Card, Coins, GearIcon, Sheet, T } from './kit';
+import type { Look } from '../data/looks';
+import { betterSpare, equip, type Save } from '../game/save';
+import { Animated2D, Button, C, Card, Coins, GearIcon, Mark, PAGE, Sheet, T } from './kit';
 
-export function DiverPage({ save }: { save: Save }) {
+export function DiverPage({ save, look, setSave }: { save: Save; look: Look; setSave: (s: Save) => void }) {
   const { width } = useWindowDimensions();
   const [open, setOpen] = useState<Slot | null>(null);
   const time = useRef(0);
@@ -17,14 +18,16 @@ export function DiverPage({ save }: { save: Save }) {
         return (
           <Pressable key={slot} accessibilityRole="button" accessibilityLabel={GEAR[slot].label} onPress={() => setOpen(slot)} style={[s.slot, { borderColor: RARITY[lv].color }]}>
             {lv > 0 ? <GearIcon slot={slot} level={lv} size={48} /> : <T size={10} lines={1} color={C.soft}>{GEAR[slot].label}</T>}
+            {betterSpare(save, slot) >= 0 && <Mark />}
           </Pressable>
         );
       })}
     </View>
   );
   const lv = open ? save.gear[open] : 0;
+  const found = open ? betterSpare(save, open) : -1;
   return (
-    <ScrollView contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 24, gap: 14 }}>
+    <ScrollView contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 18, paddingBottom: 24, gap: 14 }}>
       <View style={s.stage}>
         {column(SLOTS.slice(0, 5))}
         <Animated2D width={mid} height={370} draw={(c, dt) => {
@@ -32,7 +35,7 @@ export function DiverPage({ save }: { save: Save }) {
           const k = Math.min(mid / 150, 1.5);
           c.translate(mid / 2, 200);
           c.scale(k, k);
-          drawDiver(c, save.gear, { t, swim: 0, power: 0, facing: 1, tilt: 0 });
+          drawDiver(c, save.gear, look, { t, swim: 0, power: 0, facing: 1, tilt: 0 });
         }} />
         {column(SLOTS.slice(5))}
       </View>
@@ -53,6 +56,15 @@ export function DiverPage({ save }: { save: Save }) {
         <Sheet title={lv > 0 ? GEAR[open].names[lv - 1] : `${GEAR[open].label}: empty`} onClose={() => setOpen(null)}>
           {lv > 0 && <View style={{ alignItems: 'center' }}><GearIcon slot={open} level={lv} size={110} /><T bold color={RARITY[lv].color}>{RARITY[lv].name}</T></View>}
           <T size={17} style={{ textAlign: 'center' }}>{GEAR[open].effect}: {gearText(open, lv)}</T>
+          {found >= 0 && (
+            <Card style={{ alignItems: 'center', gap: 8, backgroundColor: PAGE.Diver.pale }}>
+              <T bold color={C.soft}>You found this in a chest</T>
+              <GearIcon slot={open} level={save.spares[found].level} size={84} />
+              <T bold size={17}>{GEAR[open].names[save.spares[found].level - 1]}</T>
+              <T>{GEAR[open].effect}: {gearText(open, lv)} → {gearText(open, save.spares[found].level)}</T>
+              <Button title="Put it on" color={PAGE.Diver.strong} style={{ alignSelf: 'stretch' }} onPress={() => { setSave(equip(save, found)); setOpen(null); }} />
+            </Card>
+          )}
         </Sheet>
       )}
     </ScrollView>

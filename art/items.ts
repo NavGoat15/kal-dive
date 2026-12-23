@@ -68,18 +68,23 @@ export function drawCoin(c: SkCanvas) {
   c.drawPath(shape('M-3.2 0.6 Q-1.6 -1.6 0 0.6 T3.2 0.6'), line('#B97A0A', 1.8));
 }
 
-export function drawChest(c: SkCanvas, open: boolean) {
+/** Brown chests hold loot. Blue chests with a star hold a piece of gear. */
+export function drawChest(c: SkCanvas, open: boolean, gear: boolean) {
+  const [lidA, lidB, boxA, boxB, trim] = gear ? ['#5AA9FF', '#2F6FE0', '#3F8CF2', '#2350B8', '#E9F4FF'] : ['#C98550', '#9A5F35', '#B8743F', '#80492A', '#F0BE4B'];
   c.drawOval(rect(-24, 9, 48, 9), fill('#0B3A53', 0.18));
   if (open) {
-    c.drawPath(shape('M-20 -4 L-23 -20 C-14 -29 14 -29 23 -20 L20 -4 Z'), grad(0, -28, 0, -4, ['#8E5A34', '#6B4024']));
-    c.drawOval(rect(-19, -9, 38, 11), fill('#3A2214'));
+    c.drawPath(shape('M-20 -4 L-23 -20 C-14 -29 14 -29 23 -20 L20 -4 Z'), grad(0, -28, 0, -4, [lidB, boxB]));
+    c.drawOval(rect(-19, -9, 38, 11), fill('#1F1A2B'));
   } else {
-    c.drawPath(shape('M-21 -2 V-9 C-21 -21 21 -21 21 -9 V-2 Z'), grad(0, -19, 0, -2, ['#C98550', '#9A5F35']));
+    c.drawPath(shape('M-21 -2 V-9 C-21 -21 21 -21 21 -9 V-2 Z'), grad(0, -19, 0, -2, [lidA, lidB]));
   }
-  c.drawRRect(round(-21, -4, 42, 18, 4), grad(0, -4, 0, 14, ['#B8743F', '#80492A']));
-  c.drawPath(shape('M-21 -3 H21 M-13 -3 V13 M13 -3 V13'), line('#F0BE4B', 3.2));
-  c.drawRRect(round(-5, -7, 10, 11, 3), fill('#FFE58A'));
-  c.drawCircle(0, -2, 1.8, fill('#6B4024'));
+  c.drawRRect(round(-21, -4, 42, 18, 4), grad(0, -4, 0, 14, [boxA, boxB]));
+  c.drawPath(shape('M-21 -3 H21 M-13 -3 V13 M13 -3 V13'), line(trim, 3.2));
+  if (gear) c.drawPath(shape('M0 -10 L3 -3.6 L10 -2.8 L5 2 L6.2 9 L0 5.6 L-6.2 9 L-5 2 L-10 -2.8 L-3 -3.6 Z'), fill('#FFD75E'));
+  else {
+    c.drawRRect(round(-5, -7, 10, 11, 3), fill('#FFE58A'));
+    c.drawCircle(0, -2, 1.8, fill('#6B4024'));
+  }
 }
 
 export function drawGlow(c: SkCanvas, color: string, r: number) {
@@ -103,3 +108,34 @@ const ICON_PATHS = {
 };
 export type IconName = keyof typeof ICON_PATHS;
 export const drawIcon = (c: SkCanvas, name: IconName, color: string) => c.drawPath(shape(ICON_PATHS[name]), line(color, 2.1));
+
+/** Full-color icons for the bottom menu, in a 32 x 32 box. */
+export const TAB_ICONS = {
+  Diver: (c: SkCanvas) => {
+    c.drawPath(shape('M26 17 V5'), line('#FFB02E', 3.6));
+    c.drawPath(shape('M26 16 C27 23 23 26 18 25'), line('#33566A', 3));
+    c.drawPath(shape('M7 9 H20 C24 9 25 12 24.6 15.5 C24 20 21 22 18 21.4 C15.6 21 15 18.6 13.5 18.6 C12 18.6 11.4 21 9 21.4 C5.6 22 3.2 19.6 2.8 15.5 C2.4 12 3.6 9 7 9 Z'), grad(0, 9, 0, 22, ['#D9F7FF', '#7FD8EE']));
+    c.drawPath(shape('M7 9 H20 C24 9 25 12 24.6 15.5 C24 20 21 22 18 21.4 C15.6 21 15 18.6 13.5 18.6 C12 18.6 11.4 21 9 21.4 C5.6 22 3.2 19.6 2.8 15.5 C2.4 12 3.6 9 7 9 Z'), line('#F0603A', 3.2));
+  },
+  Quests: (c: SkCanvas) => {
+    c.drawRRect(round(6, 4, 20, 24, 4), grad(0, 4, 0, 28, ['#FFF3CF', '#FFDC8A']));
+    c.drawRRect(round(4, 3, 24, 6, 3), fill('#8A5BE0')); c.drawRRect(round(4, 23.5, 24, 6, 3), fill('#8A5BE0'));
+    c.drawPath(shape('M10.5 13.8 l1.6 1.6 l2.6 -3 M10.5 19.6 l1.6 1.6 l2.6 -3'), line('#1FA463', 2.2)); c.drawPath(shape('M18 14 H22 M18 20 H22'), line('#B08A3C', 2.2));
+  },
+  Home: (c: SkCanvas) => {
+    c.drawPath(shape('M7 14 V25 Q7 28 10 28 H22 Q25 28 25 25 V14 Z'), grad(0, 14, 0, 28, ['#FFF6E3', '#FFE2B0']));
+    c.drawPath(shape('M4 15.5 L16 5 L28 15.5'), line('#FF6B57', 5));
+    c.drawRRect(round(12.8, 18.5, 6.4, 9.5, 3), fill('#0E9FB5'));
+  },
+  Market: (c: SkCanvas) => {
+    c.drawRRect(round(6, 13, 20, 15, 3), grad(0, 13, 0, 28, ['#FFF6E3', '#FFE2B0']));
+    c.drawRRect(round(13, 18, 6.5, 10, 2), fill('#33A36B'));
+    for (let i = 0; i < 4; i++) c.drawPath(shape(`M${4 + i * 6} 5 h6 v8 a3 3 0 0 1 -6 0 Z`), fill(i % 2 ? '#FFFFFF' : '#1FB36B'));
+    c.drawPath(shape('M4 5.5 H28'), line('#14804B', 3));
+  },
+  Map: (c: SkCanvas) => {
+    c.drawPath(shape('M4 9 L12 5.5 V24.5 L4 28 Z'), fill('#5CC8FF')); c.drawPath(shape('M12 5.5 L20 9 V28 L12 24.5 Z'), fill('#FFE08A')); c.drawPath(shape('M20 9 L28 5.5 V24.5 L20 28 Z'), fill('#6EDC9A'));
+    c.drawPath(shape('M8 22 Q13 15 17 19'), line('#33566A', 2));
+    c.drawPath(shape('M21.5 21 C15 13.5 18 7.5 21.5 7.5 C25 7.5 28 13.5 21.5 21 Z'), fill('#F0453F')); c.drawCircle(21.5, 12.2, 2.1, fill('#FFFFFF'));
+  },
+};

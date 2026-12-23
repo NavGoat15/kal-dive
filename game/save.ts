@@ -1,15 +1,15 @@
 // Everything the player owns, and the rules for buying and selling. Pure functions: each returns a new save.
-import { GEAR, MAX_GEAR_LEVEL, SELL_BACK, type GearLevels, type Slot } from '../data/gear.ts';
+import { GEAR, MAX_GEAR_LEVEL, SELL_BACK, SLOTS, type GearLevels, type Slot } from '../data/gear.ts';
 import { LOOT_BY_ID } from '../data/loot.ts';
-import { bagValue, type Dive } from './dive.ts';
-
-export interface Spare { slot: Slot; level: number }
+import type { Look } from '../data/looks.ts';
+import { bagValue, type Dive, type GearPiece } from './dive.ts';
 
 export interface Save {
+  look: Look | null; // null until the player has made a diver
   coins: number;
   gear: GearLevels;
   stash: Record<string, number>; // loot at home, waiting to be sold
-  spares: Spare[]; // old gear that can be sold back
+  spares: GearPiece[]; // gear at home that is not worn: old pieces, and pieces found in chests
   checkpoints: number[];
   startFrom: number; // 0 = surface
   found: string[];
@@ -21,6 +21,7 @@ export interface Save {
 }
 
 export const NEW_SAVE: Save = {
+  look: null,
   coins: 0,
   gear: { suit: 1, breathing: 0, mask: 0, fins: 0, light: 0, weapon: 0, buoyancy: 0, bag: 0, gloves: 0, computer: 0 },
   stash: {}, spares: [], checkpoints: [], startFrom: 0, found: [],
@@ -38,7 +39,7 @@ export function finishDive(s: Save, d: Dive): Save {
   const stash = { ...s.stash };
   for (const id of d.bag) stash[id] = (stash[id] ?? 0) + 1;
   return {
-    ...earn(s, d.coins), stash,
+    ...earn(s, d.coins), stash, spares: [...s.spares, ...d.gearFound],
     checkpoints: d.unlocked, found: [...d.found], dives: s.dives + 1,
     deepest: Math.max(s.deepest, d.maxDepth), bestDive: Math.max(s.bestDive, bagValue(d.bag) + d.coins),
   };
@@ -57,7 +58,7 @@ export function sellOne(s: Save, id: string): Save {
 
 export const sellAll = (s: Save): Save => ({ ...earn(s, stashValue(s)), stash: {} });
 
-export const sparePrice = (g: Spare) => Math.floor(GEAR[g.slot].prices[g.level - 1] * SELL_BACK);
+export const sparePrice = (g: GearPiece) => Math.floor(GEAR[g.slot].prices[g.level - 1] * SELL_BACK);
 
 export function sellSpare(s: Save, index: number): Save {
   const g = s.spares[index];
@@ -81,3 +82,24 @@ export function buy(s: Save, slot: Slot): Save {
     spares: keepOld ? [...s.spares, { slot, level: old }] : s.spares,
   };
 }
+
+/** Position in `spares` of the best piece that is better than what the player wears in this slot, or -1. */
+export function betterSpare(s: Save, slot: Slot): number {
+  let best = -1;
+  s.spares.forEach((g, i) => { if (g.slot === slot && g.level > (best < 0 ? s.gear[slot] : s.spares[best].level)) best = i; });
+  return best;
+}
+
+/** Wear a better piece. The old one becomes a spare that can be sold. */
+export function equip(s: Save, index: number): Save {
+  const g = s.spares[index];
+  if (!g || g.level <= s.gear[g.slot]) return s;
+  const spares = s.spares.filter((_, i) => i !== index);
+  if (s.gear[g.slot] > 0) spares.push({ slot: g.slot, level: s.gear[g.slot] });
+  return { ...s, gear: { ...s.gear, [g.slot]: g.level }, spares };
+}
+
+/** Is there something to do on each page? Decides where the "!" shows in the menu. */
+export const toSell = (s: Save) => Object.keys(s.stash).length > 0 || s.spares.some((g) => g.level <= s.gear[g.slot]);
+export const toBuy = (s: Save) => SLOTS.some((slot) => canBuy(s, slot));
+export const toEquip = (s: Save) => SLOTS.some((slot) => betterSpare(s, slot) >= 0);

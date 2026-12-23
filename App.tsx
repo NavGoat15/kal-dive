@@ -6,25 +6,24 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Dive } from './game/dive';
-import { finishDive, fromStored, NEW_SAVE, type Save } from './game/save';
+import { finishDive, fromStored, NEW_SAVE, toBuy, toEquip, toSell, type Save } from './game/save';
 import { DiverPage } from './ui/DiverPage';
 import { DiveScreen } from './ui/DiveScreen';
 import { Home } from './ui/Home';
-import { C, Coins, Icon, T } from './ui/kit';
+import { C, Coins, Mark, PAGE, T, TabIcon, type Page } from './ui/kit';
+import { LookEditor } from './ui/LookEditor';
 import { Market } from './ui/Market';
 import { Results } from './ui/Results';
 
 const KEY = 'kal-dive-save';
-const PAGES = ['Home', 'Map', 'Market', 'Quests', 'Diver'] as const;
-type Page = (typeof PAGES)[number];
-const ICONS = { Home: 'home', Map: 'map', Market: 'market', Quests: 'quests', Diver: 'diver' } as const;
+const PAGES: Page[] = ['Diver', 'Quests', 'Home', 'Market', 'Map'];
 
 function Game() {
   const inset = useSafeAreaInsets();
   const [save, setSaveState] = useState<Save | null>(null);
   const [page, setPage] = useState<Page>('Home');
   const [diveNumber, setDiveNumber] = useState(0); // a new number means a fresh dive
-  const [mode, setMode] = useState<'menu' | 'dive' | 'results'>('menu');
+  const [mode, setMode] = useState<'menu' | 'dive' | 'results' | 'look'>('menu');
   const [last, setLast] = useState<Dive | null>(null);
 
   useEffect(() => {
@@ -58,6 +57,18 @@ function Game() {
 
   if (!save) return <View style={{ flex: 1, backgroundColor: C.page }} />;
 
+  const { look } = save;
+  if (!look || mode === 'look') {
+    return (
+      <Animated.View entering={FadeIn.duration(300)} style={{ flex: 1 }}>
+        <StatusBar style="dark" />
+        <LookEditor look={look} gear={save.gear} onDone={(l) => { setSave({ ...save, look: l }); setMode('menu'); }} onCancel={look ? () => setMode('menu') : undefined} />
+      </Animated.View>
+    );
+  }
+  // Quests and Map get their marks when those pages are built (stages 3 and 4)
+  const marks: Record<Page, boolean> = { Diver: toEquip(save), Quests: false, Home: false, Market: toSell(save) || toBuy(save), Map: false };
+
   const startDive = () => { setDiveNumber((n) => n + 1); setMode('dive'); };
   const go = (p: Page) => { setPage(p); setMode('menu'); };
 
@@ -65,7 +76,7 @@ function Game() {
     return (
       <Animated.View key={diveNumber} entering={FadeIn.duration(350)} style={{ flex: 1 }}>
         <StatusBar style="light" />
-        <DiveScreen save={save} setSave={setSave} onEnd={(d) => { setSave(finishDive(save, d)); setLast(d); setMode('results'); }} />
+        <DiveScreen save={save} look={look} setSave={setSave} onEnd={(d) => { setSave(finishDive(save, d)); setLast(d); setMode('results'); }} />
       </Animated.View>
     );
   }
@@ -73,36 +84,39 @@ function Game() {
     return (
       <Animated.View entering={FadeIn.duration(300)} style={{ flex: 1 }}>
         <StatusBar style="dark" />
-        <Results dive={last} onMarket={() => go('Market')} onAgain={startDive} onHome={() => go('Home')} />
+        <Results dive={last} save={save} setSave={setSave} onMarket={() => go('Market')} onAgain={startDive} onHome={() => go('Home')} />
       </Animated.View>
     );
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.page }}>
-      <StatusBar style="dark" />
+    <View style={{ flex: 1, backgroundColor: PAGE[page].pale }}>
+      <StatusBar style={page === 'Home' ? 'dark' : 'light'} />
       <Animated.View key={page} entering={FadeIn.duration(220)} style={{ flex: 1 }}>
         {page !== 'Home' && (
-          <View style={[s.header, { paddingTop: inset.top + 14 }]}>
-            <T bold size={28}>{page}</T>
-            {page !== 'Map' && <Coins n={save.coins} size={20} />}
+          <View style={[s.header, { paddingTop: inset.top + 14, backgroundColor: PAGE[page].strong }]}>
+            <T bold size={28} color="#FFFFFF" lines={1} style={{ flexShrink: 1 }}>{page === 'Diver' && look.name ? look.name : page}</T>
+            {page !== 'Map' && <View style={s.coins}><Coins n={save.coins} size={19} /></View>}
           </View>
         )}
-        {page === 'Home' && <Home save={save} setSave={setSave} onDive={startDive} onReset={() => setSave(NEW_SAVE)} />}
+        {page === 'Home' && <Home save={save} look={look} onEditLook={() => setMode('look')} setSave={setSave} onDive={startDive} onReset={() => setSave(NEW_SAVE)} />}
         {page === 'Market' && <Market save={save} setSave={setSave} />}
-        {page === 'Diver' && <DiverPage save={save} />}
+        {page === 'Diver' && <DiverPage save={save} look={look} setSave={setSave} />}
         {(page === 'Map' || page === 'Quests') && (
           <View style={s.soon}>
-            <Icon name={ICONS[page]} size={88} color={C.main} />
+            <TabIcon page={page} size={110} />
             <T bold size={22}>Coming soon</T>
           </View>
         )}
       </Animated.View>
       <View style={[s.menu, { paddingBottom: Math.max(inset.bottom, 8) }]}>
         {PAGES.map((p) => (
-          <Pressable key={p} accessibilityRole="tab" accessibilityState={{ selected: p === page }} onPress={() => setPage(p)} style={s.menuItem}>
-            <View style={[s.menuIcon, p === page && { backgroundColor: '#D5F0F4' }]}><Icon name={ICONS[p]} size={25} color={p === page ? C.mainDark : C.soft} /></View>
-            <T bold size={11} color={p === page ? C.mainDark : C.soft}>{p}</T>
+          <Pressable key={p} accessibilityRole="tab" accessibilityLabel={marks[p] ? `${p}, something to do` : p} accessibilityState={{ selected: p === page }} onPress={() => setPage(p)} style={s.menuItem}>
+            <View style={[s.menuIcon, { backgroundColor: p === page ? PAGE[p].strong : PAGE[p].pale }]}>
+              <TabIcon page={p} />
+              {marks[p] && <Mark />}
+            </View>
+            <T bold size={12} color={PAGE[p].strong}>{p}</T>
           </Pressable>
         ))}
       </View>
@@ -119,9 +133,10 @@ export default function App() {
 }
 
 const s = StyleSheet.create({
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingBottom: 14 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingBottom: 16, borderBottomLeftRadius: 26, borderBottomRightRadius: 26 },
+  coins: { backgroundColor: '#FFFFFF', borderRadius: 18, paddingHorizontal: 12, paddingVertical: 6 },
   soon: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingBottom: 60 },
   menu: { flexDirection: 'row', backgroundColor: '#FFFFFF', paddingTop: 8, borderTopWidth: 1, borderTopColor: C.line },
-  menuItem: { flex: 1, alignItems: 'center', gap: 2, minHeight: 52 },
-  menuIcon: { paddingHorizontal: 14, paddingVertical: 4, borderRadius: 16 },
+  menuItem: { flex: 1, alignItems: 'center', gap: 3, minHeight: 60 },
+  menuIcon: { width: 56, height: 42, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
 });

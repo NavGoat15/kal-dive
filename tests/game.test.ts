@@ -4,8 +4,8 @@ import test from 'node:test';
 import { SLOTS } from '../data/gear.ts';
 import { WORLD_WIDTH } from '../data/tuning.ts';
 import { depthAt, yAtDepth, CHECKPOINTS, ZONE_Y, ZONES } from '../data/zones.ts';
-import { bagValue, BUILT_BOTTOM, DIVER_R, ledgeGap, makeDive, rescue, ROPE_X, step, type Dive } from '../game/dive.ts';
-import { buy, canBuy, finishDive, fromStored, NEW_SAVE, sellAll, sellOne, sellSpare, type Save } from '../game/save.ts';
+import { bagValue, BUILT_BOTTOM, DIVER_R, ledgeGap, makeDive, rescue, rollGear, ROPE_X, step, type Dive } from '../game/dive.ts';
+import { betterSpare, buy, canBuy, equip, toBuy, toEquip, toSell, finishDive, fromStored, NEW_SAVE, sellAll, sellOne, sellSpare, type Save } from '../game/save.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -120,11 +120,15 @@ test('zone 1 balance: about 5 dives for all level 1 gear plus the next suit', ()
     while (s.gear.suit < 2) {
       const d = makeDive(s.gear, 0, [], [], rng);
       // A normal player fills the bag, opens one of the two chests and finds about half the coins.
-      d.bag = d.loot.slice(0, d.bagMax - 1).map((l) => l.id).concat(d.chests.slice(0, 1).map((c) => c.id));
+      d.bag = d.loot.slice(0, d.bagMax - 1).map((l) => l.id).concat(d.chests.filter((c) => !c.gear).slice(0, 1).map((c) => c.id));
+      // Blue chests glow, so assume two out of three get opened. Better gear is worn, the rest is sold.
+      for (const c of d.chests) if (c.gear && rng() < 0.67) d.gearFound.push(c.gear);
       d.coins = Math.round(d.coinSpots.length / 2) + 3;
       const worth = bagValue(d.bag) + d.coins;
       if (n === 0) worstFirst = Math.min(worstFirst, worth);
       s = sellAll(finishDive(s, d));
+      for (const w of wants) if (betterSpare(s, w) >= 0) s = equip(s, betterSpare(s, w));
+      while (s.spares.length > 0) s = sellSpare(s, 0);
       income += worth; dives++; n++;
       for (const w of wants) if (s.gear[w] < 1) s = buy(s, w);
       if (wants.every((w) => s.gear[w] >= 1)) s = buy(s, 'suit');
@@ -142,4 +146,37 @@ test('rescue with an empty or single-item bag loses nothing', () => {
   d.bag = ['seashell'];
   rescue(d);
   assert.deepEqual(d.bag, ['seashell']);
+});
+
+test('blue chests: gear is usable, needs no bag space, survives a rescue and can be worn', () => {
+  let seen = 0;
+  for (let seed = 0; seed < 300; seed++) {
+    const g = dive(NEW_SAVE, seed).chests.find((c) => c.gear)?.gear;
+    if (g) { seen++; assert.ok(g.slot !== 'suit' && g.level === 1); }
+  }
+  assert.ok(seen > 100 && seen < 200, `${seen} of 300 dives had one`);
+
+  const d = dive(NEW_SAVE);
+  d.loot = []; d.coinSpots = []; d.bag = ['seashell', 'seashell', 'seashell', 'seashell'];
+  d.chests = [{ x: d.x, y: d.y, id: '', gear: { slot: 'fins', level: 1 }, hold: 0, open: false }];
+  run(d, 2.2, 0, 0);
+  assert.equal(d.chests[0].open, true);
+  rescue(d);
+  let s = finishDive(NEW_SAVE, d);
+  assert.ok(toEquip(s));
+  s = equip(s, betterSpare(s, 'fins'));
+  assert.equal(s.gear.fins, 1);
+  assert.ok(!toEquip(s) && s.spares.length === 0);
+  assert.equal(equip(s, 0), s);
+
+  const all = Object.fromEntries(SLOTS.map((x) => [x, 2])) as Save['gear'];
+  for (let seed = 0; seed < 20; seed++) assert.equal(rollGear(all, 0, seeded(seed)), undefined);
+});
+
+test('menu marks: only when there is something to do', () => {
+  assert.ok(!toSell(NEW_SAVE) && !toBuy(NEW_SAVE) && !toEquip(NEW_SAVE));
+  assert.ok(toSell({ ...NEW_SAVE, stash: { seashell: 1 } }));
+  assert.ok(toBuy({ ...NEW_SAVE, coins: 8 }));
+  const found: Save = { ...NEW_SAVE, spares: [{ slot: 'mask', level: 1 }] };
+  assert.ok(toEquip(found) && !toSell(found), 'a better piece is for wearing, not for selling');
 });

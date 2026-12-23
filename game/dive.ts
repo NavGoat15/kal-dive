@@ -1,8 +1,8 @@
 // The rules of one dive. No drawing and no React here, so tests can run it directly.
-import { GEAR, SUIT_SAFE_DEPTH, type GearLevels } from '../data/gear.ts';
+import { GEAR, MAX_GEAR_LEVEL, SLOTS, SUIT_SAFE_DEPTH, type GearLevels, type Slot } from '../data/gear.ts';
 import { CHEST_COINS, COIN_VALUE, LOOT, LOOT_BY_ID, LOOT_RARITY } from '../data/loot.ts';
 import {
-  BASE_SPEED, CHEST_SECONDS, CHESTS_PER_DIVE, COINS_PER_DIVE, DROWN_DAMAGE, LOOT_PER_DIVE,
+  BASE_SPEED, CHEST_SECONDS, CHESTS_PER_DIVE, COINS_PER_DIVE, DROWN_DAMAGE, GEAR_CHEST_BETTER, GEAR_CHEST_CHANCE, LOOT_PER_DIVE,
   SNORKEL_REFILL_BONUS, SURFACE_REFILL, WORLD_WIDTH,
 } from '../data/tuning.ts';
 import { BUILT_ZONES, CHECKPOINTS, depthAt, yAtDepth, ZONE_Y, zoneAt } from '../data/zones.ts';
@@ -17,13 +17,15 @@ const SURFACE_ZONE = 45; // closer to the surface than this counts as "at the su
 export interface Ledge { x1: number; x2: number; y: number; r: number; look: number }
 export interface Loot { x: number; y: number; id: string; floating: boolean; taken: boolean }
 export interface Coin { x: number; y: number; taken: boolean }
-export interface Chest { x: number; y: number; id: string; hold: number; open: boolean }
+export interface GearPiece { slot: Slot; level: number }
+export interface Chest { x: number; y: number; id: string; gear?: GearPiece; hold: number; open: boolean }
 export interface School { x: number; y: number; dir: number; look: number; scare: number }
 export interface Bubble { x: number; y: number; r: number; age: number }
 
 export type DiveEvent =
   | { type: 'loot'; id: string; first: boolean }
   | { type: 'coin'; amount: number }
+  | { type: 'gear'; piece: GearPiece }
   | { type: 'bagFull' } | { type: 'lowAir' } | { type: 'noAir' } | { type: 'hurt' }
   | { type: 'checkpoint'; depth: number }
   | { type: 'zone'; zone: number };
@@ -38,6 +40,7 @@ export interface Dive {
   unlocked: number[]; // checkpoints open to this player
   found: Set<string>; // loot ever found, for "New!" marks
   newFinds: string[];
+  gearFound: GearPiece[]; // kept even after a rescue
   ledges: Ledge[]; loot: Loot[]; coinSpots: Coin[]; chests: Chest[]; schools: School[]; bubbles: Bubble[];
   left: boolean; // has swum away from the start, so "go home" makes sense
   canGoHome: boolean;
@@ -66,6 +69,14 @@ export function rollLoot(zone: number, rng: Rng, minRarity = 0): string {
 export function ledgeGap(l: Ledge, x: number, y: number): number {
   const nx = Math.max(l.x1, Math.min(l.x2, x));
   return Math.hypot(x - nx, y - l.y) - l.r;
+}
+
+/** A piece the player can really use: the next level of a random slot. Suits are only sold, because they open new zones. */
+export function rollGear(gear: GearLevels, zone: number, rng: Rng): GearPiece | undefined {
+  const cap = Math.min(MAX_GEAR_LEVEL, zone + 1 + (rng() < GEAR_CHEST_BETTER ? 1 : 0));
+  const slots = SLOTS.filter((s) => s !== 'suit' && gear[s] < cap);
+  const slot = slots[Math.floor(rng() * slots.length)];
+  return slot && { slot, level: gear[slot] + 1 };
 }
 
 function makeLedges(rng: Rng): Ledge[] {
@@ -104,6 +115,12 @@ export function makeDive(gear: GearLevels, startDepth: number, unlocked: number[
   for (const l of [...ledges].sort((a, b) => b.y - a.y).filter((_, i) => i % 3 === 1).slice(0, CHESTS_PER_DIVE)) {
     chests.push({ x: (l.x1 + l.x2) / 2, y: l.y - l.r - 14, id: rollLoot(0, rng, 1), hold: 0, open: false });
   }
+  const piece = rng() < GEAR_CHEST_CHANCE ? rollGear(gear, 0, rng) : undefined;
+  const free = ledges.filter((l) => !chests.some((o) => ledgeGap(l, o.x, o.y) < 30));
+  if (piece && free.length > 0) {
+    const l = free[Math.floor(rng() * free.length)];
+    chests.push({ x: (l.x1 + l.x2) / 2, y: l.y - l.r - 14, id: '', gear: piece, hold: 0, open: false });
+  }
   const loot: Loot[] = [];
   while (loot.length < LOOT_PER_DIVE) {
     const floating = rng() < 0.5 || ledges.length === 0;
@@ -129,7 +146,7 @@ export function makeDive(gear: GearLevels, startDepth: number, unlocked: number[
   return {
     gear, t: 0, x, y, vx: 0, vy: 0, hp: maxHp, maxHp, air: maxAir, maxAir,
     bag: [], bagMax: GEAR.bag.values[gear.bag], coins: 0, maxDepth: startDepth, zone: -1,
-    unlocked: [...unlocked], found: new Set(found), newFinds: [],
+    unlocked: [...unlocked], found: new Set(found), newFinds: [], gearFound: [],
     ledges, loot, coinSpots, chests, schools, bubbles: [],
     left: false, canGoHome: false, over: null, lost: [], events: [],
     hurtTimer: 0, bubbleTimer: 0, fullTimer: 0, startX: x, startY: y,
@@ -221,7 +238,11 @@ export function step(d: Dive, ix: number, iy: number, dt: number, rng: Rng = Mat
     const near = Math.hypot(c.x - d.x, c.y - d.y) < DIVER_R + 48;
     c.hold = near ? c.hold + dt : Math.max(0, c.hold - dt * 2);
     if (c.hold >= CHEST_SECONDS) {
-      if (takeItem(d, c.id)) {
+      if (c.gear) {
+        c.open = true;
+        d.gearFound.push(c.gear);
+        d.events.push({ type: 'gear', piece: c.gear });
+      } else if (takeItem(d, c.id)) {
         c.open = true;
         d.coins += CHEST_COINS[0];
         d.events.push({ type: 'coin', amount: CHEST_COINS[0] });

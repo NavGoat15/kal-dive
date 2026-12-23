@@ -4,13 +4,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { drawDiver } from '../art/diver';
 import { drawBeach } from '../art/ocean';
 import { fill, rect } from '../art/pen';
+import type { Look } from '../data/looks';
 import type { Save } from '../game/save';
-import { Animated2D, Button, C, Icon, Sheet, T } from './kit';
+import { Animated2D, Avatar, Button, C, Icon, Sheet, T } from './kit';
 import { Settings } from './Settings';
 
-interface Props { save: Save; setSave: (s: Save) => void; onDive: () => void; onReset: () => void }
+interface Props { save: Save; look: Look; onEditLook: () => void; setSave: (s: Save) => void; onDive: () => void; onReset: () => void }
 
-export function Home({ save, setSave, onDive, onReset }: Props) {
+export function Home({ save, look, onEditLook, setSave, onDive, onReset }: Props) {
   const inset = useSafeAreaInsets();
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [open, setOpen] = useState<null | 'start' | 'settings'>(null);
@@ -32,11 +33,14 @@ export function Home({ save, setSave, onDive, onReset }: Props) {
             c.save();
             c.translate(size.w / 2, feet - 86 * scale + Math.sin(t * 2.1) * 1.5);
             c.scale(scale, scale);
-            drawDiver(c, save.gear, { t, swim: 0, power: 0, facing: 1, tilt: Math.sin(t * 1.05) * 1.2 });
+            drawDiver(c, save.gear, look, { t, swim: 0, power: 0, facing: 1, tilt: Math.sin(t * 1.05) * 1.2 });
             c.restore();
           }} />
         </View>
       )}
+      <Pressable accessibilityRole="button" accessibilityLabel="Edit your diver" hitSlop={8} onPress={onEditLook} style={[s.avatar, { top: inset.top + 10 }]}>
+        <Avatar look={look} size={50} />
+      </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel="Settings" hitSlop={10} onPress={() => setOpen('settings')} style={[s.settings, { top: inset.top + 12 }]}>
         <Icon name="gear" size={26} />
       </Pressable>
@@ -66,6 +70,7 @@ export function Home({ save, setSave, onDive, onReset }: Props) {
 }
 
 const s = StyleSheet.create({
+  avatar: { position: 'absolute', left: 16, borderRadius: 29, borderWidth: 3, borderColor: '#FFFFFF' },
   settings: { position: 'absolute', right: 18, width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFFFFFB0', alignItems: 'center', justifyContent: 'center' },
   bottom: { position: 'absolute', left: 28, right: 28, bottom: 14, alignItems: 'center', gap: 6 },
   dive: { width: '100%', maxWidth: 380, height: 92, borderRadius: 30, backgroundColor: C.mainDark, alignItems: 'center', justifyContent: 'center', shadowColor: '#0B5E78', shadowOpacity: 0.3, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 6 },

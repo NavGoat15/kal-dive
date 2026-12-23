@@ -2,10 +2,12 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LOOT_BY_ID, LOOT_RARITY } from '../data/loot';
+import { GEAR, RARITY } from '../data/gear';
 import { bagValue, type Dive } from '../game/dive';
-import { Button, C, Card, Coins, ItemIcon, T } from './kit';
+import { equip, type Save } from '../game/save';
+import { Button, C, Card, Coins, GearIcon, ItemIcon, PAGE, T } from './kit';
 
-export function Results({ dive, onMarket, onAgain, onHome }: { dive: Dive; onMarket: () => void; onAgain: () => void; onHome: () => void }) {
+export function Results({ dive, save, setSave, onMarket, onAgain, onHome }: { dive: Dive; save: Save; setSave: (s: Save) => void; onMarket: () => void; onAgain: () => void; onHome: () => void }) {
   const inset = useSafeAreaInsets();
   const counts = new Map<string, number>();
   for (const id of dive.bag) counts.set(id, (counts.get(id) ?? 0) + 1);
@@ -20,7 +22,20 @@ export function Results({ dive, onMarket, onAgain, onHome }: { dive: Dive; onMar
           <Card style={s.stat}><T color={C.soft}>Loot value</T><Coins n={bagValue(dive.bag)} size={22} /></Card>
           <Card style={s.stat}><T color={C.soft}>Coins</T><Coins n={dive.coins} size={22} /></Card>
         </View>
-        {counts.size === 0 && <Card><T style={{ textAlign: 'center' }}>No loot this time. Touch glowing items to pick them up.</T></Card>}
+        {dive.gearFound.map((g) => {
+          const at = save.spares.findIndex((x) => x.slot === g.slot && x.level === g.level && x.level > save.gear[x.slot]);
+          return (
+            <Card key={g.slot} style={[s.item, { borderWidth: 3, borderColor: RARITY[g.level].color }]}>
+              <GearIcon slot={g.slot} level={g.level} size={60} />
+              <View style={{ flex: 1 }}>
+                <T bold size={13} color={PAGE.Diver.strong}>Gear from a chest!</T>
+                <T bold size={17}>{GEAR[g.slot].names[g.level - 1]}</T>
+              </View>
+              {at >= 0 ? <Button title="Put it on" color={PAGE.Diver.strong} onPress={() => setSave(equip(save, at))} /> : <T bold color={PAGE.Market.strong}>Wearing it</T>}
+            </Card>
+          );
+        })}
+        {counts.size === 0 && dive.gearFound.length === 0 && <Card><T style={{ textAlign: 'center' }}>No loot this time. Touch glowing items to pick them up.</T></Card>}
         {[...counts].sort((a, b) => LOOT_BY_ID[b[0]].value - LOOT_BY_ID[a[0]].value).map(([id, n], i) => {
           const item = LOOT_BY_ID[id];
           return (

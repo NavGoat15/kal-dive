@@ -4,13 +4,25 @@ import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Image, Modal, PixelRatio, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
 import { drawGearIcon } from '../art/diver';
-import { drawCoin, drawIcon, drawItem, type IconName } from '../art/items';
-import { record } from '../art/pen';
+import { drawCoin, drawIcon, drawItem, TAB_ICONS, type IconName } from '../art/items';
+import { grad, record } from '../art/pen';
+import { drawBackHair, drawFace } from '../art/face';
 import type { Slot } from '../data/gear';
+import type { Look } from '../data/looks';
 
 export const C = {
   ink: '#0B3A53', soft: '#54788A', page: '#E4F6F8', card: '#FFFFFF', line: '#D3E9ED',
   main: '#0E9FB5', mainDark: '#0B7F93', off: '#BFD3DA', gold: '#B87A08', red: '#D93A3C',
+};
+
+export type Page = 'Diver' | 'Quests' | 'Home' | 'Market' | 'Map';
+/** Every page has its own color: strong for its title bar and buttons, pale for its background. */
+export const PAGE: Record<Page, { strong: string; pale: string }> = {
+  Diver: { strong: '#D9481F', pale: '#FFF0E8' },
+  Quests: { strong: '#7A4BD6', pale: '#F3ECFF' },
+  Home: { strong: '#0B7F93', pale: '#E4F6F8' },
+  Market: { strong: '#14804B', pale: '#E7F8EC' },
+  Map: { strong: '#2566CF', pale: '#E6F1FF' },
 };
 
 export function T({ children, size = 15, bold, color = C.ink, style, lines }: { children: ReactNode; size?: number; bold?: boolean; color?: string; style?: StyleProp<TextStyle>; lines?: number }) {
@@ -21,8 +33,8 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
   return <View style={[s.card, style]}>{children}</View>;
 }
 
-export function Button({ title, onPress, kind = 'main', disabled, style, size = 16 }: { title: string; onPress: () => void; kind?: 'main' | 'quiet' | 'danger'; disabled?: boolean; style?: StyleProp<ViewStyle>; size?: number }) {
-  const bg = disabled ? C.off : kind === 'main' ? C.mainDark : kind === 'danger' ? C.red : '#DDF1F4';
+export function Button({ title, onPress, kind = 'main', disabled, style, size = 16, color = C.mainDark }: { title: string; onPress: () => void; kind?: 'main' | 'quiet' | 'danger'; disabled?: boolean; style?: StyleProp<ViewStyle>; size?: number; color?: string }) {
+  const bg = disabled ? C.off : kind === 'main' ? color : kind === 'danger' ? C.red : '#DDF1F4';
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
       style={({ pressed }) => [s.button, { backgroundColor: bg, transform: [{ scale: pressed ? 0.96 : 1 }] }, style]}>
@@ -49,7 +61,10 @@ function Drawing({ id, size, draw }: { id: string; size: number; draw: (c: SkCan
     draw(canvas);
     canvas.restore();
     pad.flush();
-    uri = `data:image/png;base64,${pad.makeImageSnapshot(Skia.XYWHRect(0, 0, px, px)).encodeToBase64()}`;
+    const shot = pad.makeImageSnapshot(Skia.XYWHRect(0, 0, px, px));
+    uri = `data:image/png;base64,${shot.encodeToBase64()}`;
+    shot.dispose();
+    if (images.size > 400) images.clear(); // trying many faces makes many pictures
     images.set(key, uri);
   }
   return <Image source={{ uri }} style={{ width: size, height: size }} fadeDuration={0} />;
@@ -65,6 +80,32 @@ export function ItemIcon({ id, size = 48 }: { id: string; size?: number }) {
 
 export function GearIcon({ slot, level, locked = false, size = 56 }: { slot: Slot; level: number; locked?: boolean; size?: number }) {
   return <Drawing id={`gear${slot}${level}${locked}`} size={size} draw={(c) => { c.scale(size / 100, size / 100); drawGearIcon(c, slot, level, locked); }} />;
+}
+
+export function TabIcon({ page, size = 32 }: { page: Page; size?: number }) {
+  return <Drawing id={`tab${page}`} size={size} draw={(c) => { c.scale(size / 32, size / 32); TAB_ICONS[page](c); }} />;
+}
+
+/** The diver's face in a circle. */
+export function Avatar({ look, size }: { look: Look; size: number }) {
+  const id = Object.entries(look).filter(([k]) => k !== 'name').map(([, v]) => v).join();
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden' }}>
+      <Drawing id={`face${id}`} size={size} draw={(c) => {
+        c.scale(size / 100, size / 100);
+        c.drawRect(Skia.XYWHRect(0, 0, 100, 100), grad(0, 0, 0, 100, ['#D8F6FA', '#7FD8E6']));
+        c.translate(48, 60);
+        c.scale(0.86, 0.86);
+        drawBackHair(c, look);
+        drawFace(c, look, 1, false);
+      }} />
+    </View>
+  );
+}
+
+/** Red "!" that says: there is something to do here. Goes on the top right of its parent. */
+export function Mark({ style }: { style?: StyleProp<ViewStyle> }) {
+  return <View pointerEvents="none" accessibilityLabel="Something to do here" style={[s.mark, style]}><T bold size={13} color="#FFFFFF" style={{ lineHeight: 17 }}>!</T></View>;
 }
 
 export function Coins({ n, size = 18, color = C.ink }: { n: number; size?: number; color?: string }) {
@@ -119,6 +160,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
 const s = StyleSheet.create({
   card: { backgroundColor: C.card, borderRadius: 22, padding: 16, shadowColor: '#0B5E78', shadowOpacity: 0.1, shadowRadius: 14, shadowOffset: { width: 0, height: 5 }, elevation: 3 },
   button: { minHeight: 48, borderRadius: 18, paddingHorizontal: 18, paddingVertical: 10, justifyContent: 'center' },
+  mark: { position: 'absolute', top: -5, right: -5, width: 21, height: 21, borderRadius: 11, backgroundColor: '#E5383B', borderWidth: 2, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', zIndex: 5 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   shade: { flex: 1, backgroundColor: '#0B3A5399', justifyContent: 'center', alignItems: 'center', padding: 24 },
   sheet: { width: '100%', maxWidth: 380, gap: 10, padding: 22, borderRadius: 28 },

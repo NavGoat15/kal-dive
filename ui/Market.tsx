@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { GEAR, gearText, MAX_GEAR_LEVEL, RARITY, SLOTS } from '../data/gear';
 import { LOOT_BY_ID, LOOT_RARITY } from '../data/loot';
-import { buy, canBuy, nextPrice, sellAll, sellOne, sellSpare, sparePrice, stashValue, type Save } from '../game/save';
-import { Button, C, Card, Coins, GearIcon, ItemIcon, T } from './kit';
+import { buy, canBuy, nextPrice, sellAll, sellOne, sellSpare, sparePrice, stashValue, toBuy, toSell, type Save } from '../game/save';
+import { Button, C, Card, Coins, GearIcon, ItemIcon, Mark, PAGE, T } from './kit';
 
 export function Market({ save, setSave }: { save: Save; setSave: (s: Save) => void }) {
   const [tab, setTab] = useState<'Sell' | 'Gear'>(Object.keys(save.stash).length > 0 ? 'Sell' : 'Gear');
@@ -12,8 +12,9 @@ export function Market({ save, setSave }: { save: Save; setSave: (s: Save) => vo
     <View style={{ flex: 1 }}>
       <View style={s.tabs}>
         {(['Sell', 'Gear'] as const).map((t) => (
-          <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: tab === t }} onPress={() => setTab(t)} style={[s.tab, tab === t && { backgroundColor: C.mainDark }]}>
+          <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: tab === t }} onPress={() => setTab(t)} style={[s.tab, tab === t && { backgroundColor: PAGE.Market.strong }]}>
             <T bold size={16} color={tab === t ? '#FFFFFF' : C.soft}>{t}</T>
+            {(t === 'Sell' ? toSell(save) : toBuy(save)) && <Mark style={{ top: 2, right: 6 }} />}
           </Pressable>
         ))}
       </View>
@@ -21,7 +22,7 @@ export function Market({ save, setSave }: { save: Save; setSave: (s: Save) => vo
         <ScrollView key="sell" contentContainerStyle={s.list}>
           {items.length === 0 && save.spares.length === 0 && <Card><T style={{ textAlign: 'center' }}>Nothing to sell yet. Dive and bring something back!</T></Card>}
           {items.length > 0 && (
-            <Button title={`Sell all loot for ${stashValue(save).toLocaleString('en-US')} coins`} size={18} style={{ minHeight: 58 }} onPress={() => setSave(sellAll(save))} />
+            <Button title={`Sell all loot for ${stashValue(save).toLocaleString('en-US')} coins`} size={18} color={PAGE.Market.strong} style={{ minHeight: 58 }} onPress={() => setSave(sellAll(save))} />
           )}
           {items.map(([id, n]) => {
             const item = LOOT_BY_ID[id];
@@ -37,11 +38,14 @@ export function Market({ save, setSave }: { save: Save; setSave: (s: Save) => vo
               </Card>
             );
           })}
-          {save.spares.length > 0 && <T bold size={18} style={{ marginTop: 8 }}>Old gear</T>}
+          {save.spares.length > 0 && <T bold size={18} style={{ marginTop: 8 }}>Spare gear</T>}
           {save.spares.map((g, i) => (
-            <Card key={`${g.slot}${g.level}`} style={s.row}>
+            <Card key={i} style={s.row}>
               <GearIcon slot={g.slot} level={g.level} size={48} />
-              <T bold size={16} style={{ flex: 1 }}>{GEAR[g.slot].names[g.level - 1]}</T>
+              <View style={{ flex: 1 }}>
+                <T bold size={16}>{GEAR[g.slot].names[g.level - 1]}</T>
+                {g.level > save.gear[g.slot] && <T bold size={13} color={PAGE.Diver.strong}>Better than yours. Put it on in the Diver page</T>}
+              </View>
               <Coins n={sparePrice(g)} />
               <Button title="Sell" kind="quiet" onPress={() => setSave(sellSpare(save, i))} />
             </Card>
@@ -73,7 +77,7 @@ export function Market({ save, setSave }: { save: Save; setSave: (s: Save) => vo
                       {(slot === 'weapon' || slot === 'gloves') && <T size={12} color={C.soft}>Useful when creatures arrive</T>}
                       {slot === 'light' && <T size={12} color={C.soft}>Useful in dark water and caves, later</T>}
                     </View>
-                    <Button title={`Buy  ${nextPrice(save, slot)}`} disabled={!canBuy(save, slot)} onPress={() => setSave(buy(save, slot))} />
+                    <Button title={`Buy  ${nextPrice(save, slot)}`} color={PAGE.Market.strong} disabled={!canBuy(save, slot)} onPress={() => setSave(buy(save, slot))} />
                   </View>
                 )}
               </Card>
@@ -86,7 +90,7 @@ export function Market({ save, setSave }: { save: Save; setSave: (s: Save) => vo
 }
 
 const s = StyleSheet.create({
-  tabs: { flexDirection: 'row', marginHorizontal: 18, backgroundColor: '#FFFFFF', borderRadius: 20, padding: 5 },
+  tabs: { flexDirection: 'row', marginHorizontal: 18, marginTop: 16, backgroundColor: '#FFFFFF', borderRadius: 20, padding: 5 },
   tab: { flex: 1, height: 46, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   list: { padding: 18, gap: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },

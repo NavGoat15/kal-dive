@@ -5,6 +5,8 @@ import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeInDown, FadeOut, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { drawDive, newView } from '../art/ocean';
+import { GEAR, RARITY } from '../data/gear';
+import type { Look } from '../data/looks';
 import { LOOT_BY_ID, LOOT_RARITY } from '../data/loot';
 import { depthAt, ZONES } from '../data/zones';
 import { BUILT_BOTTOM, makeDive, rescue, ROPE_X, step, type Dive, type DiveEvent } from '../game/dive';
@@ -22,6 +24,7 @@ function eventToast(e: DiveEvent): Omit<Toast, 'key'> | null {
       const l = LOOT_BY_ID[e.id];
       return { text: `${e.first ? 'New! ' : ''}${l.name}  +${l.value}`, color: LOOT_RARITY[l.rarity].color };
     }
+    case 'gear': return { text: `Gear: ${GEAR[e.piece.slot].names[e.piece.level - 1]}!`, color: RARITY[e.piece.level].color, big: true };
     case 'bagFull': return { text: 'Your bag is full. Swim home!', color: C.gold };
     case 'lowAir': return { text: 'Air is running low', color: C.red };
     case 'noAir': return { text: 'Out of air! Get to the surface', color: C.red };
@@ -42,7 +45,7 @@ function Bar({ icon, color, value, max }: { icon: 'heart' | 'air'; color: string
   );
 }
 
-export function DiveScreen({ save, setSave, onEnd }: { save: Save; setSave: (s: Save) => void; onEnd: (d: Dive) => void }) {
+export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: Look; setSave: (s: Save) => void; onEnd: (d: Dive) => void }) {
   const inset = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const [dive] = useState(() => makeDive(save.gear, save.startFrom, save.checkpoints, save.found));
@@ -77,7 +80,7 @@ export function DiveScreen({ save, setSave, onEnd }: { save: Save; setSave: (s: 
       if (next) setToast({ ...next, key: Math.random() });
       if (e.type === 'zone') setZone(ZONES[e.zone].name);
       if (e.type === 'hurt' || e.type === 'lowAir') buzz('hurt');
-      else if (e.type === 'checkpoint') buzz('win');
+      else if (e.type === 'checkpoint' || e.type === 'gear') buzz('win');
       else if (e.type === 'loot' || e.type === 'coin') buzz('tap');
     }
     hudClock.current += dt;
@@ -134,7 +137,7 @@ export function DiveScreen({ save, setSave, onEnd }: { save: Save; setSave: (s: 
     <View style={{ flex: 1, backgroundColor: '#1583B4' }}>
       <GestureDetector gesture={pan}>
         <View style={StyleSheet.absoluteFill} collapsable={false}>
-          <Animated2D width={width} height={height} draw={(c, dt) => { frame(dt); drawDive(c, dive, view, width, height, paused ? 0 : dt); }} />
+          <Animated2D width={width} height={height} draw={(c, dt) => { frame(dt); drawDive(c, dive, look, view, width, height, paused ? 0 : dt); }} />
           <Animated.View pointerEvents="none" style={[s.stickBase, baseStyle]}>
             <Animated.View style={[s.stickKnob, knobStyle]} />
           </Animated.View>
@@ -165,7 +168,7 @@ export function DiveScreen({ save, setSave, onEnd }: { save: Save; setSave: (s: 
       <View pointerEvents="none" style={[s.middle, { top: inset.top + 136 }]}>
         {toast && (
           <Animated.View key={toast.key} entering={FadeInDown.duration(180)} exiting={FadeOut.duration(200)} style={[s.toast, { borderColor: toast.color }]}>
-            <T bold size={toast.big ? 24 : 15} color={toast.big ? toast.color : C.ink}>{toast.text}</T>
+            <T bold size={toast.big ? 22 : 15} color={toast.big ? toast.color : C.ink}>{toast.text}</T>
           </Animated.View>
         )}
         {zone && (

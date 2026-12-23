@@ -11,3 +11,6 @@ export const CHEST_SECONDS = 2;
 export const LOOT_PER_DIVE = 26;
 export const COINS_PER_DIVE = 6;
 export const CHESTS_PER_DIVE = 2;
+
+export const GEAR_CHEST_CHANCE = 0.5; // chance that a dive has a blue chest with a piece of gear
+export const GEAR_CHEST_BETTER = 0.2; // chance that it may hold gear one level above the zone's own level
