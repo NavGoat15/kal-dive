@@ -5,7 +5,7 @@ import { LOOT_BY_ID, LOOT_RARITY } from '../data/loot';
 import { GEAR, RARITY } from '../data/gear';
 import { bagValue, type Dive } from '../game/dive';
 import { equip, type Save } from '../game/save';
-import { Button, C, Card, Coins, GearIcon, ItemIcon, PAGE, T } from './kit';
+import { Button, C, Card, Coins, GearIcon, ItemIcon, T } from './kit';
 
 export function Results({ dive, save, setSave, onMarket, onAgain, onHome }: { dive: Dive; save: Save; setSave: (s: Save) => void; onMarket: () => void; onAgain: () => void; onHome: () => void }) {
   const inset = useSafeAreaInsets();
@@ -14,7 +14,7 @@ export function Results({ dive, save, setSave, onMarket, onAgain, onHome }: { di
   const rescued = dive.over === 'rescued';
   return (
     <View style={{ flex: 1, backgroundColor: C.page, paddingTop: inset.top + 18, paddingBottom: inset.bottom + 14 }}>
-      <T bold size={30} style={{ textAlign: 'center' }}>{rescued ? 'You were rescued' : 'Back home safely'}</T>
+      <T bold caps size={27} style={{ textAlign: 'center' }}>{rescued ? 'You were rescued' : 'Back home safely'}</T>
       {rescued && <T color={C.soft} style={{ textAlign: 'center', marginTop: 4 }}>{dive.lost.length > 0 ? `Lost ${dive.lost.length} of ${dive.lost.length + dive.bag.length} items. Your coins and gear are safe.` : 'Nothing was lost.'}</T>}
       <ScrollView contentContainerStyle={{ padding: 18, gap: 12 }}>
         <View style={{ flexDirection: 'row', gap: 12 }}>
@@ -25,17 +25,17 @@ export function Results({ dive, save, setSave, onMarket, onAgain, onHome }: { di
         {dive.gearFound.map((g) => {
           const at = save.spares.findIndex((x) => x.slot === g.slot && x.level === g.level && x.level > save.gear[x.slot]);
           return (
-            <Card key={g.slot} style={[s.item, { borderWidth: 3, borderColor: RARITY[g.level].color }]}>
+            <Card key={g.slot} style={[s.item, { borderWidth: 1.5, borderColor: RARITY[g.level].color }]}>
               <GearIcon slot={g.slot} level={g.level} size={60} />
               <View style={{ flex: 1 }}>
-                <T bold size={13} color={PAGE.Diver.strong}>Gear from a chest!</T>
+                <T bold size={13} color={C.gold}>Gear from a chest</T>
                 <T bold size={17}>{GEAR[g.slot].names[g.level - 1]}</T>
               </View>
-              {at >= 0 ? <Button title="Put it on" color={PAGE.Diver.strong} onPress={() => setSave(equip(save, at))} /> : <T bold color={PAGE.Market.strong}>Wearing it</T>}
+              {at >= 0 ? <Button kind="main" title="Put it on" onPress={() => setSave(equip(save, at))} /> : <T bold color={C.good}>Wearing it</T>}
             </Card>
           );
         })}
-        {counts.size === 0 && dive.gearFound.length === 0 && <Card><T style={{ textAlign: 'center' }}>No loot this time. Touch glowing items to pick them up.</T></Card>}
+        {counts.size === 0 && dive.gearFound.length === 0 && <Card><T style={{ textAlign: 'center' }}>No loot this time. Swim into glowing items to take them.</T></Card>}
         {[...counts].sort((a, b) => LOOT_BY_ID[b[0]].value - LOOT_BY_ID[a[0]].value).map(([id, n], i) => {
           const item = LOOT_BY_ID[id];
           return (
@@ -44,7 +44,7 @@ export function Results({ dive, save, setSave, onMarket, onAgain, onHome }: { di
                 <ItemIcon id={id} />
                 <View style={{ flex: 1 }}>
                   <T bold size={16}>{item.name}{n > 1 ? `  x${n}` : ''}</T>
-                  <T size={13} bold color={LOOT_RARITY[item.rarity].color}>{LOOT_RARITY[item.rarity].name}{dive.newFinds.includes(id) ? '  ·  New discovery!' : ''}</T>
+                  <T size={13} bold color={LOOT_RARITY[item.rarity].color}>{LOOT_RARITY[item.rarity].name}{dive.newFinds.includes(id) ? '  ·  New discovery' : ''}</T>
                 </View>
                 <Coins n={item.value * n} />
               </Card>
@@ -53,7 +53,7 @@ export function Results({ dive, save, setSave, onMarket, onAgain, onHome }: { di
         })}
       </ScrollView>
       <View style={s.buttons}>
-        <Button title="Market" style={{ flex: 1 }} size={18} onPress={onMarket} />
+        <Button kind="main" title="Market" style={{ flex: 1 }} size={18} onPress={onMarket} />
         <Button title="Dive again" kind="quiet" style={{ flex: 1 }} size={18} onPress={onAgain} />
       </View>
       <Button title="Home" kind="quiet" style={{ marginHorizontal: 18, marginTop: 10 }} onPress={onHome} />

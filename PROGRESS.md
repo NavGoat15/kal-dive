@@ -6,10 +6,16 @@ The user is new to coding: explain in plain words, stop after each stage and wai
 ## Done
 - **Stage 1, playable core:** zone 1, joystick, air, health, loot, chests, coins, bag, surfacing, rescue (lose half the bag), results, saving, 10 m checkpoint, Home, Market (sell + Level 1-2 gear), Diver page, vibration and reset in Settings.
 
-- **Added on request after stage 1:** menu order Diver, Quests, Home, Market, Map, each page with its own color (`PAGE` in `ui/kit.tsx`); red "!" on a menu item when there is something to do; diver creator on first start and from the face circle on Home (`data/looks.ts`, `art/face.ts`, `ui/LookEditor.tsx`); blue chests with gear to wear (`GEAR_CHEST_*` in `data/tuning.ts`).
+- **Added on request after stage 1:** menu order Diver, Quests, Home, Market, Map; red "!" on a menu item when there is something to do; diver creator on first start and from the face circle on Home (`data/looks.ts`, `art/face.ts`, `ui/LookEditor.tsx`); blue chests with gear to wear (`GEAR_CHEST_*` in `data/tuning.ts`).
 
 - **Speed fix before stage 2:** the cause was Skia redrawing every shape each frame. Now Skia (or the browser) draws each piece once into images (`art/sprites.ts`) and a plain browser canvas moves them. 6x slowed processor: 16 to 60 fps. Show FPS switch in Settings.
 - **Blue chest rules:** 1 dive in 3; gear always better than all owned (worn or spare), never above the zone's level; otherwise one full dive of coins (`ZONE_INCOME`).
+
+## "Drowned Steel" update (replaces the cartoon style; the user was away, so these choices were made for them)
+Safe point before it: git tag `backup-before-drowned-steel`.
+- **Part 1, new look (live):** palette constants in `art/pen.ts`; realistic diver, faces, gear, loot, storm Home, murky zone 1. Rust orange only on the important button of a page. One-color icons, no page colors.
+- Decisions: font Barlow Condensed (free license, files in `public/`, works offline). Zone 1 is "Storm Shallows" (was Sunny), zone 2 "Dead Reef". Some loot renamed to fit (duck -> Rusted compass, spoon -> Silver dagger, ...); ids and prices did not change, so saves are safe. Skin, hair and eye colors became natural tones with the same ids. The diver is about 20% bigger in the water and has a soft light behind them, so they stay visible in daylight. Water is dark but never black in zone 1.
+- Old saves are tested by hand-made saves from both earlier versions.
 
 ## Speed rules (keep these in every stage)
 - New art: add it to `makeCommon` (same in every dive) or `newView` (this dive only), never draw shapes with Skia per frame. Use `paint` for big simple pieces, `bake` for detailed ones.

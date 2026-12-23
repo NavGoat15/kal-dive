@@ -11,7 +11,7 @@ import { DiverPage } from './ui/DiverPage';
 import { DiveScreen } from './ui/DiveScreen';
 import { Fps } from './ui/Fps';
 import { Home } from './ui/Home';
-import { C, Coins, Mark, PAGE, T, TabIcon, type Page } from './ui/kit';
+import { C, Coins, Icon, Mark, T, type Page } from './ui/kit';
 import { LookEditor } from './ui/LookEditor';
 import { Market } from './ui/Market';
 import { Results } from './ui/Results';
@@ -71,7 +71,7 @@ function Pages({ onFps }: { onFps: (on: boolean) => void }) {
   if (!look || mode === 'look') {
     return (
       <Animated.View entering={FadeIn.duration(300)} style={{ flex: 1 }}>
-        <StatusBar style="dark" />
+        <StatusBar style="light" />
         <LookEditor look={look} gear={save.gear} onDone={(l) => { setSave({ ...save, look: l }); setMode('menu'); }} onCancel={look ? () => setMode('menu') : undefined} />
       </Animated.View>
     );
@@ -93,19 +93,19 @@ function Pages({ onFps }: { onFps: (on: boolean) => void }) {
   if (mode === 'results' && last) {
     return (
       <Animated.View entering={FadeIn.duration(300)} style={{ flex: 1 }}>
-        <StatusBar style="dark" />
+        <StatusBar style="light" />
         <Results dive={last} save={save} setSave={setSave} onMarket={() => go('Market')} onAgain={startDive} onHome={() => go('Home')} />
       </Animated.View>
     );
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: PAGE[page].pale }}>
-      <StatusBar style={page === 'Home' ? 'dark' : 'light'} />
+    <View style={{ flex: 1, backgroundColor: C.page }}>
+      <StatusBar style="light" />
       <Animated.View key={page} entering={FadeIn.duration(220)} style={{ flex: 1 }}>
         {page !== 'Home' && (
-          <View style={[s.header, { paddingTop: inset.top + 14, backgroundColor: PAGE[page].strong }]}>
-            <T bold size={28} color="#FFFFFF" lines={1} style={{ flexShrink: 1 }}>{page === 'Diver' && look.name ? look.name : page}</T>
+          <View style={[s.header, { paddingTop: inset.top + 12 }]}>
+            <T bold caps size={26} lines={1} style={{ flexShrink: 1 }}>{page === 'Diver' && look.name ? look.name : page}</T>
             {page !== 'Map' && <View style={s.coins}><Coins n={save.coins} size={19} /></View>}
           </View>
         )}
@@ -114,19 +114,20 @@ function Pages({ onFps }: { onFps: (on: boolean) => void }) {
         {page === 'Diver' && <DiverPage save={save} look={look} setSave={setSave} />}
         {(page === 'Map' || page === 'Quests') && (
           <View style={s.soon}>
-            <TabIcon page={page} size={110} />
-            <T bold size={22}>Coming soon</T>
+            <Icon name={page} size={84} color="#4A5D66" />
+            <T bold caps size={20} color={C.soft}>Coming soon</T>
           </View>
         )}
       </Animated.View>
       <View style={[s.menu, { paddingBottom: Math.max(inset.bottom, 8) }]}>
         {PAGES.map((p) => (
           <Pressable key={p} accessibilityRole="tab" accessibilityLabel={marks[p] ? `${p}, something to do` : p} accessibilityState={{ selected: p === page }} onPress={() => setPage(p)} style={s.menuItem}>
-            <View style={[s.menuIcon, { backgroundColor: p === page ? PAGE[p].strong : PAGE[p].pale }]}>
-              <TabIcon page={p} />
+            <View style={[s.active, p === page && { backgroundColor: C.ink }]} />
+            <View style={s.menuIcon}>
+              <Icon name={p} size={28} color={p === page ? C.ink : '#7F8D91'} />
               {marks[p] && <Mark />}
             </View>
-            <T bold size={12} color={PAGE[p].strong}>{p}</T>
+            <T bold caps size={11.5} color={p === page ? C.ink : '#98A5A7'}>{p}</T>
           </Pressable>
         ))}
       </View>
@@ -143,10 +144,11 @@ export default function App() {
 }
 
 const s = StyleSheet.create({
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingBottom: 16, borderBottomLeftRadius: 26, borderBottomRightRadius: 26 },
-  coins: { backgroundColor: '#FFFFFF', borderRadius: 18, paddingHorizontal: 12, paddingVertical: 6 },
-  soon: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingBottom: 60 },
-  menu: { flexDirection: 'row', backgroundColor: '#FFFFFF', paddingTop: 8, borderTopWidth: 1, borderTopColor: C.line },
-  menuItem: { flex: 1, alignItems: 'center', gap: 3, minHeight: 60 },
-  menuIcon: { width: 56, height: 42, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingBottom: 12, backgroundColor: C.card, borderBottomWidth: 1, borderBottomColor: C.line },
+  coins: { borderWidth: 1, borderColor: C.line, backgroundColor: C.deep, borderRadius: 3, paddingHorizontal: 10, paddingVertical: 5 },
+  soon: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, paddingBottom: 60 },
+  menu: { flexDirection: 'row', backgroundColor: '#0C161C', borderTopWidth: 1, borderTopColor: C.line },
+  menuItem: { flex: 1, alignItems: 'center', gap: 2, minHeight: 62 },
+  active: { height: 2, width: 38, marginBottom: 7 },
+  menuIcon: { width: 40, height: 30, alignItems: 'center', justifyContent: 'center' },
 });

@@ -3,9 +3,10 @@ import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { drawDiver } from '../art/diver';
+import { standPose } from '../art/swim';
 import type { GearLevels } from '../data/gear';
 import { BEARDS, BODIES, BROWS, EYE_COLORS, EYES, HAIR_COLORS, HAIRS, MOUTHS, NOSES, PRESETS, SKINS, type Look } from '../data/looks';
-import { Animated2D, Avatar, Button, C, sharpness, T, useDiver } from './kit';
+import { Animated2D, Avatar, Button, C, FONT, sharpness, T, useDiver } from './kit';
 
 const PARTS = [
   { key: 'skin', label: 'Skin', options: Object.keys(SKINS) },
@@ -36,22 +37,22 @@ export function LookEditor({ look, gear, onDone, onCancel }: { look: Look | null
   const w = Math.min(width, 460);
   // Bare face while editing, so masks and hoses do not hide what you choose
   const bare = { ...gear, mask: 0, breathing: 0, weapon: 0 };
-  const k = stage / 196;
+  const k = stage / 118;
   const sharp = sharpness(3);
   const diver = useDiver(bare, draft, k * sharp);
 
   return (
-    <View style={{ flex: 1, backgroundColor: '#CFF1F5', paddingTop: inset.top + 10 }}>
+    <View style={{ flex: 1, backgroundColor: '#22343A', paddingTop: inset.top + 10 }}>
       <View style={s.head}>
-        <T bold size={24}>{look ? 'Edit your diver' : 'Create your diver'}</T>
+        <T bold caps size={22}>{look ? 'Edit your diver' : 'Create your diver'}</T>
         {onCancel && <Button title="Cancel" kind="quiet" onPress={onCancel} />}
       </View>
       <View style={{ alignSelf: 'center' }}>
         <Animated2D width={w} height={stage} sharp={sharp} draw={(ctx, dt) => {
           const t = (time.current += dt);
-          ctx.translate(w / 2, stage * 0.72);
+          ctx.translate(w / 2 - 4, stage * 0.74);
           ctx.scale(k, k);
-          drawDiver(ctx, diver, { t, swim: 0, power: 0, facing: 1, tilt: 0 });
+          drawDiver(ctx, diver, standPose(t));
         }} />
       </View>
       <View style={s.panel}>
@@ -60,8 +61,8 @@ export function LookEditor({ look, gear, onDone, onCancel }: { look: Look | null
         <View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 18 }}>
             {[{ key: 'ready', label: 'Ready-made' } as const, ...PARTS].map((p) => (
-              <Pressable key={p.key} accessibilityRole="tab" accessibilityState={{ selected: tab === p.key }} onPress={() => setTab(p.key)} style={[s.tab, tab === p.key && { backgroundColor: '#E4572E' }]}>
-                <T bold size={14} color={tab === p.key ? '#FFFFFF' : C.ink}>{p.label}</T>
+              <Pressable key={p.key} accessibilityRole="tab" accessibilityState={{ selected: tab === p.key }} onPress={() => setTab(p.key)} style={[s.tab, tab === p.key && { borderColor: C.ink, backgroundColor: C.steel }]}>
+                <T bold size={14} color={tab === p.key ? C.ink : C.soft}>{p.label}</T>
               </Pressable>
             ))}
           </ScrollView>
@@ -74,12 +75,12 @@ export function LookEditor({ look, gear, onDone, onCancel }: { look: Look | null
             const color = swatch(part.key, id);
             return (
               <Choice key={id} label={`${part.label}: ${id}`} on={draft[part.key] === id} onPress={() => setDraft({ ...draft, [part.key]: id } as Look)}>
-                {color ? <View style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: color }} /> : <Avatar look={{ ...draft, name: '', [part.key]: id } as Look} size={78} />}
+                {color ? <View style={{ width: 58, height: 58, borderRadius: 3, backgroundColor: color }} /> : <Avatar look={{ ...draft, name: '', [part.key]: id } as Look} size={78} />}
               </Choice>
             );
           })}
         </ScrollView>
-        <Button title={look ? 'Save' : 'Start playing'} size={19} style={{ marginHorizontal: 18, minHeight: 58, marginBottom: Math.max(inset.bottom, 14) }} onPress={() => onDone({ ...draft, name: draft.name.trim() })} />
+        <Button kind="main" title={look ? 'Save' : 'Start playing'} size={19} style={{ marginHorizontal: 18, minHeight: 58, marginBottom: Math.max(inset.bottom, 14) }} onPress={() => onDone({ ...draft, name: draft.name.trim() })} />
       </View>
     </View>
   );
@@ -88,15 +89,15 @@ export function LookEditor({ look, gear, onDone, onCancel }: { look: Look | null
 function Choice({ children, on, label, onPress }: { children: React.ReactNode; on: boolean; label: string; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on }} onPress={onPress}
-      style={({ pressed }) => [s.choice, { borderColor: on ? '#E4572E' : 'transparent', transform: [{ scale: pressed ? 0.94 : 1 }] }]}>{children}</Pressable>
+      style={({ pressed }) => [s.choice, { borderColor: on ? C.ink : 'transparent', opacity: pressed ? 0.7 : 1 }]}>{children}</Pressable>
   );
 }
 
 const s = StyleSheet.create({
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 18, minHeight: 48 },
-  panel: { flex: 1, backgroundColor: '#FFFFFF', borderTopLeftRadius: 30, borderTopRightRadius: 30, paddingTop: 14, gap: 12 },
-  name: { marginHorizontal: 18, height: 48, borderRadius: 16, backgroundColor: '#EDF7F9', paddingHorizontal: 16, fontSize: 17, fontWeight: '700', color: C.ink },
-  tab: { paddingHorizontal: 15, height: 42, borderRadius: 21, backgroundColor: '#E6F3F6', justifyContent: 'center' },
+  panel: { flex: 1, backgroundColor: C.page, borderTopWidth: 1, borderTopColor: '#4A5D66', paddingTop: 14, gap: 12 },
+  name: { marginHorizontal: 18, height: 48, borderRadius: 3, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, paddingHorizontal: 14, fontFamily: FONT, fontSize: 19, fontWeight: '700', color: C.ink },
+  tab: { paddingHorizontal: 15, height: 42, borderRadius: 3, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, paddingHorizontal: 10, paddingBottom: 10 },
-  choice: { borderWidth: 4, borderRadius: 60, padding: 3 },
+  choice: { borderWidth: 2, borderRadius: 5, padding: 3 },
 });

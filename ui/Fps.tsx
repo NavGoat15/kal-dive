@@ -18,5 +18,5 @@ export function Fps() {
     id = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(id);
   }, []);
-  return <div ref={box} style={{ position: 'absolute', left: 8, bottom: 'calc(env(safe-area-inset-bottom) + 84px)', zIndex: 50, pointerEvents: 'none', background: '#0B3A53CC', color: '#FFFFFF', font: '700 12px system-ui, sans-serif', padding: '3px 8px', borderRadius: 8 }} />;
+  return <div ref={box} style={{ position: 'absolute', left: 8, bottom: 'calc(env(safe-area-inset-bottom) + 84px)', zIndex: 50, pointerEvents: 'none', background: '#04080BCC', color: '#D8D3C4', font: '700 12px system-ui, sans-serif', padding: '3px 8px', borderRadius: 3 }} />;
 }

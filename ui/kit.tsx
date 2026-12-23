@@ -3,42 +3,38 @@ import { Skia, type SkCanvas, type SkSurface } from '@shopify/react-native-skia'
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Image, Modal, PixelRatio, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { bakeDiver, drawGearIcon, type DiverParts } from '../art/diver';
-import { drawCoin, drawIcon, drawItem, TAB_ICONS, type IconName } from '../art/items';
-import { grad } from '../art/pen';
+import { drawCoin, drawIcon, drawItem, type IconName } from '../art/items';
+import { BONE, grad, INK, RUST } from '../art/pen';
 import { context, type Ctx } from '../art/sprites';
 import { drawBackHair, drawFace } from '../art/face';
 import type { GearLevels, Slot } from '../data/gear';
 import type { Look } from '../data/looks';
 
 export const C = {
-  ink: '#0B3A53', soft: '#54788A', page: '#E4F6F8', card: '#FFFFFF', line: '#D3E9ED',
-  main: '#0E9FB5', mainDark: '#0B7F93', off: '#BFD3DA', gold: '#B87A08', red: '#D93A3C',
+  ink: BONE, soft: '#98A5A7', page: INK, card: '#101C23', line: '#2D3D44', deep: '#070D11',
+  main: RUST, steel: '#22323A', off: '#18242B', gold: '#D0A04A', red: '#C24440', good: '#6FB48A', bad: '#D0675C',
 };
 
 export type Page = 'Diver' | 'Quests' | 'Home' | 'Market' | 'Map';
-/** Every page has its own color: strong for its title bar and buttons, pale for its background. */
-export const PAGE: Record<Page, { strong: string; pale: string }> = {
-  Diver: { strong: '#D9481F', pale: '#FFF0E8' },
-  Quests: { strong: '#7A4BD6', pale: '#F3ECFF' },
-  Home: { strong: '#0B7F93', pale: '#E4F6F8' },
-  Market: { strong: '#14804B', pale: '#E7F8EC' },
-  Map: { strong: '#2566CF', pale: '#E6F1FF' },
-};
 
-export function T({ children, size = 15, bold, color = C.ink, style, lines }: { children: ReactNode; size?: number; bold?: boolean; color?: string; style?: StyleProp<TextStyle>; lines?: number }) {
-  return <Text numberOfLines={lines} maxFontSizeMultiplier={1.25} style={[{ fontSize: size, color, fontWeight: bold ? '800' : '500' }, style]}>{children}</Text>;
+export const FONT = 'Barlow Condensed';
+/** All text. Sizes are a little enlarged here, because the condensed letters are narrow. */
+export function T({ children, size = 15, bold, caps, color = C.ink, style, lines }: { children: ReactNode; size?: number; bold?: boolean; caps?: boolean; color?: string; style?: StyleProp<TextStyle>; lines?: number }) {
+  return <Text numberOfLines={lines} maxFontSizeMultiplier={1.25} style={[{ fontFamily: FONT, fontSize: size * 1.14, color, fontWeight: bold ? '700' : '500', letterSpacing: caps ? 1.2 : 0.2, textTransform: caps ? 'uppercase' : 'none' }, style]}>{children}</Text>;
 }
 
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   return <View style={[s.card, style]}>{children}</View>;
 }
 
-export function Button({ title, onPress, kind = 'main', disabled, style, size = 16, color = C.mainDark }: { title: string; onPress: () => void; kind?: 'main' | 'quiet' | 'danger'; disabled?: boolean; style?: StyleProp<ViewStyle>; size?: number; color?: string }) {
-  const bg = disabled ? C.off : kind === 'main' ? color : kind === 'danger' ? C.red : '#DDF1F4';
+/** Rust orange ("main") is only for the important action on a page. */
+export function Button({ title, onPress, kind = 'quiet', disabled, style, size = 16 }: { title: string; onPress: () => void; kind?: 'main' | 'quiet' | 'danger'; disabled?: boolean; style?: StyleProp<ViewStyle>; size?: number }) {
+  const bg = disabled ? C.off : kind === 'main' ? C.main : kind === 'danger' ? '#5C1F1F' : C.steel;
+  const edge = disabled ? C.line : kind === 'main' ? '#D98A5E' : kind === 'danger' ? '#A8504A' : '#4A5D66';
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
-      style={({ pressed }) => [s.button, { backgroundColor: bg, transform: [{ scale: pressed ? 0.96 : 1 }] }, style]}>
-      <T bold size={size} color={disabled ? C.soft : kind === 'quiet' ? C.ink : '#FFFFFF'} style={{ textAlign: 'center' }}>{title}</T>
+      style={({ pressed }) => [s.button, { backgroundColor: bg, borderColor: edge, opacity: pressed ? 0.75 : 1 }, style]}>
+      <T bold caps size={size} color={disabled ? '#6E7B80' : kind === 'main' ? '#FFF6EA' : C.ink} style={{ textAlign: 'center' }}>{title}</T>
     </Pressable>
   );
 }
@@ -82,22 +78,18 @@ export function GearIcon({ slot, level, locked = false, size = 56 }: { slot: Slo
   return <Drawing id={`gear${slot}${level}${locked}`} size={size} draw={(c) => { c.scale(size / 100, size / 100); drawGearIcon(c, slot, level, locked); }} />;
 }
 
-export function TabIcon({ page, size = 32 }: { page: Page; size?: number }) {
-  return <Drawing id={`tab${page}`} size={size} draw={(c) => { c.scale(size / 32, size / 32); TAB_ICONS[page](c); }} />;
-}
-
-/** The diver's face in a circle. */
+/** The diver's face in a steel frame. */
 export function Avatar({ look, size }: { look: Look; size: number }) {
   const id = Object.entries(look).filter(([k]) => k !== 'name').map(([, v]) => v).join();
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden' }}>
+    <View style={{ width: size, height: size, borderRadius: 3, overflow: 'hidden' }}>
       <Drawing id={`face${id}`} size={size} draw={(c) => {
         c.scale(size / 100, size / 100);
-        c.drawRect(Skia.XYWHRect(0, 0, 100, 100), grad(0, 0, 0, 100, ['#D8F6FA', '#7FD8E6']));
-        c.translate(48, 60);
-        c.scale(0.86, 0.86);
+        c.drawRect(Skia.XYWHRect(0, 0, 100, 100), grad(0, 0, 0, 100, ['#4B6064', '#12232B']));
+        c.translate(53, 55);
+        c.scale(0.76, 0.76);
         drawBackHair(c, look);
-        drawFace(c, look, 1, false);
+        drawFace(c, look, true, false);
       }} />
     </View>
   );
@@ -147,10 +139,11 @@ export function Animated2D({ width, height, sharp, opaque = false, draw }: { wid
 }
 
 /** The parts of one diver, drawn again only when the look or gear changes. */
+/** More than 5 image pixels per unit only costs time: nobody sees the difference. */
 export function useDiver(gear: GearLevels, look: Look, res: number): DiverParts {
   const key = JSON.stringify([gear, { ...look, name: '' }, res]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the key holds everything that matters
-  const parts = useMemo(() => bakeDiver(gear, look, res), [key]);
+  const parts = useMemo(() => bakeDiver(gear, look, Math.min(res, 5)), [key]);
   useEffect(() => () => parts.atlas.free(), [parts]);
   return parts;
 }
@@ -161,7 +154,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       <View style={s.shade}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
         <Card style={s.sheet}>
-          <T bold size={22} style={{ textAlign: 'center', marginBottom: 6 }}>{title}</T>
+          <T bold caps size={22} style={{ textAlign: 'center', marginBottom: 6 }}>{title}</T>
           {children}
         </Card>
       </View>
@@ -170,10 +163,10 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
 }
 
 const s = StyleSheet.create({
-  card: { backgroundColor: C.card, borderRadius: 22, padding: 16, shadowColor: '#0B5E78', shadowOpacity: 0.1, shadowRadius: 14, shadowOffset: { width: 0, height: 5 }, elevation: 3 },
-  button: { minHeight: 48, borderRadius: 18, paddingHorizontal: 18, paddingVertical: 10, justifyContent: 'center' },
-  mark: { position: 'absolute', top: -5, right: -5, width: 21, height: 21, borderRadius: 11, backgroundColor: '#E5383B', borderWidth: 2, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', zIndex: 5 },
+  card: { backgroundColor: C.card, borderRadius: 4, borderWidth: 1, borderColor: C.line, borderTopColor: '#4A5D66', padding: 14 },
+  button: { minHeight: 48, borderRadius: 3, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 10, justifyContent: 'center' },
+  mark: { position: 'absolute', top: -6, right: -6, width: 20, height: 20, borderRadius: 3, backgroundColor: '#D03A34', borderWidth: 1.5, borderColor: '#0A1218', alignItems: 'center', justifyContent: 'center', zIndex: 5 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  shade: { flex: 1, backgroundColor: '#0B3A5399', justifyContent: 'center', alignItems: 'center', padding: 24 },
-  sheet: { width: '100%', maxWidth: 380, gap: 10, padding: 22, borderRadius: 28 },
+  shade: { flex: 1, backgroundColor: '#04080BCC', justifyContent: 'center', alignItems: 'center', padding: 24 },
+  sheet: { width: '100%', maxWidth: 380, gap: 10, padding: 20 },
 });

@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { GEAR, gearText, MAX_GEAR_LEVEL, RARITY, SLOTS } from '../data/gear';
 import { LOOT_BY_ID, LOOT_RARITY } from '../data/loot';
 import { buy, canBuy, nextPrice, sellAll, sellOne, sellSpare, sparePrice, stashValue, toBuy, toSell, type Save } from '../game/save';
-import { Button, C, Card, Coins, GearIcon, ItemIcon, Mark, PAGE, T } from './kit';
+import { Button, C, Card, Coins, GearIcon, ItemIcon, Mark, T } from './kit';
 
 export function Market({ save, setSave }: { save: Save; setSave: (s: Save) => void }) {
   const [tab, setTab] = useState<'Sell' | 'Gear'>(Object.keys(save.stash).length > 0 ? 'Sell' : 'Gear');
@@ -12,17 +12,17 @@ export function Market({ save, setSave }: { save: Save; setSave: (s: Save) => vo
     <View style={{ flex: 1 }}>
       <View style={s.tabs}>
         {(['Sell', 'Gear'] as const).map((t) => (
-          <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: tab === t }} onPress={() => setTab(t)} style={[s.tab, tab === t && { backgroundColor: PAGE.Market.strong }]}>
-            <T bold size={16} color={tab === t ? '#FFFFFF' : C.soft}>{t}</T>
+          <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: tab === t }} onPress={() => setTab(t)} style={[s.tab, tab === t && { backgroundColor: C.steel, borderColor: C.ink }]}>
+            <T bold caps size={16} color={tab === t ? C.ink : C.soft}>{t}</T>
             {(t === 'Sell' ? toSell(save) : toBuy(save)) && <Mark style={{ top: 2, right: 6 }} />}
           </Pressable>
         ))}
       </View>
       {tab === 'Sell' ? (
         <ScrollView key="sell" contentContainerStyle={s.list}>
-          {items.length === 0 && save.spares.length === 0 && <Card><T style={{ textAlign: 'center' }}>Nothing to sell yet. Dive and bring something back!</T></Card>}
+          {items.length === 0 && save.spares.length === 0 && <Card><T style={{ textAlign: 'center' }}>Nothing to sell. Dive and bring something back.</T></Card>}
           {items.length > 0 && (
-            <Button title={`Sell all loot for ${stashValue(save).toLocaleString('en-US')} coins`} size={18} color={PAGE.Market.strong} style={{ minHeight: 58 }} onPress={() => setSave(sellAll(save))} />
+            <Button title={`Sell all loot for ${stashValue(save).toLocaleString('en-US')} coins`} kind="main" size={17} style={{ minHeight: 58 }} onPress={() => setSave(sellAll(save))} />
           )}
           {items.map(([id, n]) => {
             const item = LOOT_BY_ID[id];
@@ -44,7 +44,7 @@ export function Market({ save, setSave }: { save: Save; setSave: (s: Save) => vo
               <GearIcon slot={g.slot} level={g.level} size={48} />
               <View style={{ flex: 1 }}>
                 <T bold size={16}>{GEAR[g.slot].names[g.level - 1]}</T>
-                {g.level > save.gear[g.slot] && <T bold size={13} color={PAGE.Diver.strong}>Better than yours. Put it on in the Diver page</T>}
+                {g.level > save.gear[g.slot] && <T bold size={13} color={C.gold}>Better than yours. Put it on in the Diver page</T>}
               </View>
               <Coins n={sparePrice(g)} />
               <Button title="Sell" kind="quiet" onPress={() => setSave(sellSpare(save, i))} />
@@ -62,7 +62,7 @@ export function Market({ save, setSave }: { save: Save; setSave: (s: Save) => vo
                 <View style={s.row}>
                   <View style={[s.icon, { borderColor: RARITY[have].color }]}>{have > 0 ? <GearIcon slot={slot} level={have} /> : <T size={12} color={C.soft}>Empty</T>}</View>
                   <T bold size={20} color={C.soft}>→</T>
-                  <View style={[s.icon, { borderColor: RARITY[next].color }, locked && { backgroundColor: '#C9DDE3' }]}><GearIcon slot={slot} level={next} locked={locked} /></View>
+                  <View style={[s.icon, { borderColor: RARITY[next].color }, locked && { backgroundColor: '#1A262D' }]}><GearIcon slot={slot} level={next} locked={locked} /></View>
                   <View style={{ flex: 1 }}>
                     <T size={13} color={C.soft}>{GEAR[slot].label}</T>
                     <T bold size={16}>{locked ? '???' : GEAR[slot].names[have]}</T>
@@ -77,7 +77,7 @@ export function Market({ save, setSave }: { save: Save; setSave: (s: Save) => vo
                       {(slot === 'weapon' || slot === 'gloves') && <T size={12} color={C.soft}>Useful when creatures arrive</T>}
                       {slot === 'light' && <T size={12} color={C.soft}>Useful in dark water and caves, later</T>}
                     </View>
-                    <Button title={`Buy  ${nextPrice(save, slot)}`} color={PAGE.Market.strong} disabled={!canBuy(save, slot)} onPress={() => setSave(buy(save, slot))} />
+                    <Button title={`Buy  ${nextPrice(save, slot)}`} kind="main" disabled={!canBuy(save, slot)} onPress={() => setSave(buy(save, slot))} />
                   </View>
                 )}
               </Card>
@@ -90,9 +90,9 @@ export function Market({ save, setSave }: { save: Save; setSave: (s: Save) => vo
 }
 
 const s = StyleSheet.create({
-  tabs: { flexDirection: 'row', marginHorizontal: 18, marginTop: 16, backgroundColor: '#FFFFFF', borderRadius: 20, padding: 5 },
-  tab: { flex: 1, height: 46, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  tabs: { flexDirection: 'row', marginHorizontal: 18, marginTop: 14, gap: 8 },
+  tab: { flex: 1, height: 46, borderRadius: 3, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },
   list: { padding: 18, gap: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  icon: { width: 66, height: 66, borderRadius: 18, borderWidth: 3, backgroundColor: '#F1FAFB', alignItems: 'center', justifyContent: 'center' },
+  icon: { width: 66, height: 66, borderRadius: 4, borderWidth: 1.5, backgroundColor: '#2A3C43', alignItems: 'center', justifyContent: 'center' },
 });

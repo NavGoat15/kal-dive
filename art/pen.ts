@@ -1,5 +1,5 @@
 // Small drawing helpers. Paints, gradients and shapes are made once and reused, which keeps drawing fast.
-import { PaintStyle, Skia, StrokeCap, StrokeJoin, TileMode, type SkPaint, type SkPath } from '@shopify/react-native-skia';
+import { BlurStyle, ClipOp, PaintStyle, Skia, StrokeCap, StrokeJoin, TileMode, type SkCanvas, type SkPaint, type SkPath } from '@shopify/react-native-skia';
 
 const cache = new Map<string, SkPaint>();
 const shapes = new Map<string, SkPath>();
@@ -64,3 +64,52 @@ export function shape(svg: string): SkPath {
 
 export const rect = (x: number, y: number, w: number, h: number) => Skia.XYWHRect(x, y, w, h);
 export const round = (x: number, y: number, w: number, h: number, r: number) => Skia.RRectXY(Skia.XYWHRect(x, y, w, h), r, r);
+
+/** The colors of the whole game: "Drowned Steel". */
+export const INK = '#0A1218', SEA = '#12303A', TEAL = '#2F5D62', STEEL = '#6E7B80', BONE = '#D8D3C4', RUST = '#B5532A';
+
+/** Soft paint. Only for pictures that are drawn once, never while playing. */
+export function soft(color: string, blur: number, alpha = 1, width = 0): SkPaint {
+  return remember(`s${color}${blur}/${alpha}/${width}`, () => {
+    const p = basePaint();
+    p.setColor(Skia.Color(color));
+    p.setAlphaf(alpha);
+    p.setMaskFilter(Skia.MaskFilter.MakeBlur(BlurStyle.Normal, blur, true));
+    if (width > 0) { p.setStyle(PaintStyle.Stroke); p.setStrokeWidth(width); p.setStrokeCap(StrokeCap.Round); p.setStrokeJoin(StrokeJoin.Round); }
+    return p;
+  });
+}
+
+/**
+ * A shape with weight: a base color, a deep shadow on its lower right side and a thin cold light on its upper left edge.
+ * `inside` adds details that must not leave the shape.
+ */
+export function solid(c: SkCanvas, svg: string, color: string, depth: number, o: { light?: string; lit?: number; dark?: number; inside?: () => void } = {}) {
+  const path = shape(svg);
+  c.save();
+  c.clipPath(path, ClipOp.Intersect, true);
+  c.drawPaint(fill(color));
+  o.inside?.();
+  c.save(); c.translate(-depth * 0.45, -depth * 0.4);
+  c.drawPath(path, soft('#04090D', depth * 0.55, o.dark ?? 0.75, depth * 1.7));
+  c.restore();
+  c.save(); c.translate(depth * 0.12, depth * 0.12);
+  c.drawPath(path, soft(o.light ?? '#CFE3E2', depth * 0.1, o.lit ?? 0.4, depth * 0.24));
+  c.restore();
+  c.restore();
+}
+
+/** Scratches, rust or dirt: short random strokes that are always the same for the same seed. */
+export function wear(c: SkCanvas, [x, y, w, h]: readonly [number, number, number, number], n: number, color: string, seed = 1, alpha = 0.5, size = 1) {
+  let r = seed * 7919;
+  const next = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < n; i++) {
+    const a = x + next() * w, b = y + next() * h, l = (1 + next() * 5) * size, k = next() * 6.3;
+    c.drawLine(a, b, a + Math.cos(k) * l, b + Math.sin(k) * l, line(color, (0.3 + Math.round(next() * 3) * 0.2) * size, alpha));
+  }
+}
+
+/** Patches of rust or grime with soft edges. */
+export function stain(c: SkCanvas, spots: readonly (readonly [number, number, number])[], color: string, alpha = 0.5) {
+  for (const [x, y, r] of spots) c.drawCircle(x, y, r, soft(color, r * 0.4, alpha));
+}

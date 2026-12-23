@@ -4,13 +4,13 @@ export type Slot = (typeof SLOTS)[number];
 export type GearLevels = Record<Slot, number>; // 0 = empty slot
 
 export const RARITY = [
-  { name: 'None', color: '#A9BBC6' },
-  { name: 'Basic', color: '#8597A3' },
-  { name: 'Common', color: '#2FB573' },
-  { name: 'Rare', color: '#2F8BEA' },
-  { name: 'Epic', color: '#9A57E0' },
-  { name: 'Legendary', color: '#E8A71C' },
-  { name: 'Mythic', color: '#E5383B' },
+  { name: 'None', color: '#59656A' },
+  { name: 'Basic', color: '#8A969A' },
+  { name: 'Common', color: '#4F9A6E' },
+  { name: 'Rare', color: '#4A86BC' },
+  { name: 'Epic', color: '#8E68B4' },
+  { name: 'Legendary', color: '#C9973A' },
+  { name: 'Mythic', color: '#B8403E' },
 ];
 
 // Highest gear level the market sells in this version of the game.

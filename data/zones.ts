@@ -4,12 +4,12 @@ import { GEAR } from './gear.ts';
 import { BASE_SPEED } from './tuning.ts';
 
 export const ZONES = [
-  { name: 'Sunny Shallows', from: 0, to: 10, top: '#6FE9E4', bottom: '#1FB4CC' },
-  { name: 'Coral Reef', from: 10, to: 30, top: '#1FB4CC', bottom: '#1583B4' },
-  { name: 'Shipwreck Coast', from: 30, to: 70, top: '#1583B4', bottom: '#0F5487' },
-  { name: 'The Drop-Off', from: 70, to: 200, top: '#0F5487', bottom: '#0A2F58' },
-  { name: 'Twilight Zone', from: 200, to: 700, top: '#0A2F58', bottom: '#071831' },
-  { name: 'Midnight Trench', from: 700, to: 2000, top: '#071831', bottom: '#02060F' },
+  { name: 'Storm Shallows', from: 0, to: 10, top: '#4C6568', bottom: '#28434C' },
+  { name: 'Dead Reef', from: 10, to: 30, top: '#28434C', bottom: '#1C3843' },
+  { name: 'Shipwreck Coast', from: 30, to: 70, top: '#1C3843', bottom: '#142E3A' },
+  { name: 'The Drop-Off', from: 70, to: 200, top: '#142E3A', bottom: '#0E2632' },
+  { name: 'Twilight Zone', from: 200, to: 700, top: '#0E2632', bottom: '#0A1A24' },
+  { name: 'Midnight Trench', from: 700, to: 2000, top: '#0A1A24', bottom: '#04090D' },
 ];
 
 export const CHECKPOINTS = [10, 30, 70, 120, 200, 400, 700, 1200];

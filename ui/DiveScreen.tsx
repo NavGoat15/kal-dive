@@ -26,14 +26,14 @@ function eventToast(e: DiveEvent): Toast | null {
   switch (e.type) {
     case 'loot': {
       const l = LOOT_BY_ID[e.id];
-      return { text: `${e.first ? 'New! ' : ''}${l.name}  +${l.value}`, color: LOOT_RARITY[l.rarity].color };
+      return { text: `${e.first ? 'New: ' : ''}${l.name}  +${l.value}`, color: LOOT_RARITY[l.rarity].color };
     }
-    case 'gear': return { text: `${GEAR[e.piece.slot].names[e.piece.level - 1]}!`, color: RARITY[e.piece.level].color, big: true, gear: e.piece };
-    case 'treasure': return { text: `Treasure! +${e.amount} coins`, color: C.gold, big: true };
-    case 'bagFull': return { text: 'Your bag is full. Swim home!', color: C.gold };
+    case 'gear': return { text: GEAR[e.piece.slot].names[e.piece.level - 1], color: RARITY[e.piece.level].color, big: true, gear: e.piece };
+    case 'treasure': return { text: `Sealed treasure  +${e.amount} coins`, color: C.gold, big: true };
+    case 'bagFull': return { text: 'Your bag is full. Swim home', color: C.gold };
     case 'lowAir': return { text: 'Air is running low', color: C.red };
     case 'noAir': return { text: 'Out of air! Get to the surface', color: C.red };
-    case 'checkpoint': return { text: `Checkpoint ${e.depth} m!`, color: C.gold, big: true };
+    case 'checkpoint': return { text: `Checkpoint ${e.depth} m`, color: C.gold, big: true };
     default: return null;
   }
 }
@@ -76,21 +76,21 @@ const Messages = memo(function Messages({ show, first }: { show: RefObject<(t: T
 const Bar = memo(function Bar({ icon, color, value, max, part }: { icon: 'heart' | 'air'; color: string; value: number; max: number; part: number }) {
   return (
     <View style={s.barRow} accessibilityLabel={`${icon === 'heart' ? 'Health' : 'Air'} ${value} of ${max}`}>
-      <Icon name={icon} size={20} color="#FFFFFF" />
+      <Icon name={icon} size={20} color={C.ink} />
       <View style={s.bar}>
         <View style={[s.barFill, { backgroundColor: color, width: `${part}%` }]} />
       </View>
-      <T bold size={13} color="#FFFFFF" style={{ width: 34 }}>{value}</T>
+      <T bold size={13} color={C.ink} style={{ width: 34 }}>{value}</T>
     </View>
   );
 });
 
 const BagChip = memo(function BagChip({ n, max }: { n: number; max: number }) {
-  const color = n >= max ? '#FFE58A' : '#FFFFFF';
+  const color = n >= max ? C.gold : C.ink;
   return <View style={s.chip}><Icon name="bag" size={20} color={color} /><T bold size={16} color={color}>{n}/{max}</T></View>;
 });
 const CoinChip = memo(function CoinChip({ n }: { n: number }) {
-  return <View style={s.chip}><Coins n={n} size={16} color="#FFFFFF" /></View>;
+  return <View style={s.chip}><Coins n={n} size={16} color={C.ink} /></View>;
 });
 
 /** Everything on screen that depends on the dive. Compared field by field, and only redrawn when one changed. */
@@ -113,7 +113,7 @@ function shownNow(d: Dive, save: Save): Shown {
     hint: save.dives > 0 || d.canGoHome ? ''
       : d.t < 6 && !d.left ? 'Hold and drag anywhere to swim'
         : full ? 'Your bag is full. Swim back up to the surface'
-          : d.bag.length === 0 ? 'Touch treasure to pick it up. Watch your blue air bar'
+          : d.bag.length === 0 ? 'Swim into treasure to take it. Watch your air'
             : 'Swim up to the surface to go home and keep your loot',
   };
 }
@@ -131,33 +131,33 @@ const Hud = memo(function Hud({ dive, save, update, onPause, onHome }: { dive: D
     <>
       <View pointerEvents="box-none" style={[s.top, { top: inset.top + 8 }]}>
         <View pointerEvents="none" style={[s.panel, { flex: 1 }]}>
-          <Bar icon="heart" color="#F0504E" value={now.hp} part={now.hpPart} max={dive.maxHp} />
-          <Bar icon="air" color={now.air < dive.maxAir * 0.3 ? '#FFB02E' : '#48C2FF'} value={now.air} part={now.airPart} max={dive.maxAir} />
+          <Bar icon="heart" color="#A83A34" value={now.hp} part={now.hpPart} max={dive.maxHp} />
+          <Bar icon="air" color={now.air < dive.maxAir * 0.3 ? '#D08A2E' : '#5E9AA6'} value={now.air} part={now.airPart} max={dive.maxAir} />
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="Pause" hitSlop={10} onPress={onPause} style={s.pause}>
-          <Icon name="pause" size={26} color="#FFFFFF" />
+          <Icon name="pause" size={26} color={C.ink} />
         </Pressable>
       </View>
       <View pointerEvents="none" style={[s.info, { top: inset.top + 82 }]}>
         <View style={s.chip}>
-          <T bold size={17} color="#FFFFFF">{now.depth}</T>
-          {now.angle !== null && <View style={{ transform: [{ rotate: `${now.angle}deg` }] }}><Icon name="arrow" size={20} color="#FFE58A" /></View>}
+          <T bold size={17} color={C.ink}>{now.depth}</T>
+          {now.angle !== null && <View style={{ transform: [{ rotate: `${now.angle}deg` }] }}><Icon name="arrow" size={20} color={C.gold} /></View>}
         </View>
         <BagChip n={now.bag} max={dive.bagMax} />
         <CoinChip n={now.coins} />
       </View>
       <View pointerEvents="none" style={[s.middle, { top: inset.top + 236 }]}>
-        <View style={fade(now.zone !== '', 800)}><T bold size={34} color="#FFFFFF" style={s.zone}>{ZONES[Math.max(0, dive.zone)].name}</T></View>
+        <View style={fade(now.zone !== '', 800)}><T bold caps size={30} color={C.ink} style={s.zone}>{ZONES[Math.max(0, dive.zone)].name}</T></View>
         {now.below && (
           <View style={{ alignItems: 'center' }}>
-            <T bold size={28} color="#FFFFFF" style={s.zone}>Coral Reef</T>
-            <T bold size={18} color="#D5F5FF" style={s.zone}>Coming soon. The current pushes you back up.</T>
+            <T bold size={28} color={C.ink} style={s.zone}>Dead Reef</T>
+            <T bold size={18} color={C.soft} style={s.zone}>Not open yet. The current drives you back.</T>
           </View>
         )}
       </View>
       <View pointerEvents="box-none" style={[s.bottom, { bottom: inset.bottom + 26 }]}>
-        {now.hint !== '' && <View pointerEvents="none" style={s.hint}><T bold color="#FFFFFF" style={{ textAlign: 'center' }}>{now.hint}</T></View>}
-        {now.home && <Button size={20} title="Go home" style={s.home} onPress={onHome} />}
+        {now.hint !== '' && <View pointerEvents="none" style={s.hint}><T bold color={C.ink} style={{ textAlign: 'center' }}>{now.hint}</T></View>}
+        {now.home && <Button kind="main" size={20} title="Go home" style={s.home} onPress={onHome} />}
       </View>
     </>
   );
@@ -247,7 +247,7 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
   const knobStyle = useAnimatedStyle(() => ({ transform: [{ translateX: knobX.value }, { translateY: knobY.value }] }));
 
   return (
-    <View style={{ flex: 1, backgroundColor: '#1583B4' }}>
+    <View style={{ flex: 1, backgroundColor: '#25505A' }}>
       <GestureDetector gesture={pan}>
         <View style={StyleSheet.absoluteFill} collapsable={false}>
           <Animated2D width={width} height={height} sharp={sharpness(2)} opaque draw={(ctx, dt) => {
@@ -284,22 +284,22 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
   );
 }
 
-const glass = '#0B3A5366';
+const glass = '#0A1218C4', edge = '#4A5D66';
 const s = StyleSheet.create({
-  top: { position: 'absolute', left: 12, right: 12, flexDirection: 'row', gap: 10 },
-  panel: { backgroundColor: glass, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 8, gap: 6 },
+  top: { position: 'absolute', left: 10, right: 10, flexDirection: 'row', gap: 8 },
+  panel: { backgroundColor: glass, borderRadius: 4, borderWidth: 1, borderColor: edge, paddingHorizontal: 10, paddingVertical: 7, gap: 5 },
   barRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  bar: { flex: 1, height: 14, borderRadius: 8, backgroundColor: '#FFFFFF40', overflow: 'hidden' },
-  barFill: { height: '100%', borderRadius: 8 },
-  pause: { width: 52, height: 52, borderRadius: 20, backgroundColor: glass, alignItems: 'center', justifyContent: 'center' },
-  info: { position: 'absolute', left: 12, right: 12, flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: glass, borderRadius: 16, paddingHorizontal: 12, height: 36 },
+  bar: { flex: 1, height: 12, borderRadius: 1, borderWidth: 1, borderColor: '#6E7B80', backgroundColor: '#04080B', overflow: 'hidden' },
+  barFill: { height: '100%' },
+  pause: { width: 54, height: 54, borderRadius: 4, borderWidth: 1, borderColor: edge, backgroundColor: glass, alignItems: 'center', justifyContent: 'center' },
+  info: { position: 'absolute', left: 10, right: 10, flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: glass, borderRadius: 4, borderWidth: 1, borderColor: edge, paddingHorizontal: 10, height: 34 },
   middle: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
-  toast: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFFFFF2', borderRadius: 18, borderWidth: 2.5, paddingHorizontal: 18, paddingVertical: 9 },
-  zone: { textAlign: 'center', textShadowColor: '#0B3A5380', textShadowRadius: 10, textShadowOffset: { width: 0, height: 2 } },
+  toast: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#0A1218EE', borderRadius: 4, borderWidth: 1.5, paddingHorizontal: 16, paddingVertical: 8 },
+  zone: { textAlign: 'center', letterSpacing: 4, textShadowColor: '#04080B', textShadowRadius: 8, textShadowOffset: { width: 0, height: 1 } },
   bottom: { position: 'absolute', left: 24, right: 24, alignItems: 'center' },
-  hint: { backgroundColor: '#0B3A5399', borderRadius: 18, paddingHorizontal: 18, paddingVertical: 12 },
-  home: { minWidth: 200, minHeight: 60, borderRadius: 24 },
-  stickBase: { position: 'absolute', left: 0, top: 0, width: 124, height: 124, borderRadius: 62, backgroundColor: '#FFFFFF2B', borderWidth: 2, borderColor: '#FFFFFF66', alignItems: 'center', justifyContent: 'center' },
-  stickKnob: { width: 54, height: 54, borderRadius: 27, backgroundColor: '#FFFFFFCC' },
+  hint: { backgroundColor: '#0A1218DD', borderRadius: 4, borderWidth: 1, borderColor: edge, paddingHorizontal: 16, paddingVertical: 10 },
+  home: { minWidth: 200, minHeight: 60 },
+  stickBase: { position: 'absolute', left: 0, top: 0, width: 124, height: 124, borderRadius: 62, backgroundColor: '#0A121840', borderWidth: 1.5, borderColor: '#D8D3C480', alignItems: 'center', justifyContent: 'center' },
+  stickKnob: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#D8D3C4B0', borderWidth: 1, borderColor: '#0A1218' },
 });
