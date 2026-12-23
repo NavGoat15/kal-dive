@@ -1,0 +1,73 @@
+import { useRef, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { drawDiver } from '../art/diver';
+import { drawBeach } from '../art/ocean';
+import { fill, rect } from '../art/pen';
+import type { Save } from '../game/save';
+import { Animated2D, Button, C, Icon, Sheet, T } from './kit';
+import { Settings } from './Settings';
+
+interface Props { save: Save; setSave: (s: Save) => void; onDive: () => void; onReset: () => void }
+
+export function Home({ save, setSave, onDive, onReset }: Props) {
+  const inset = useSafeAreaInsets();
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [open, setOpen] = useState<null | 'start' | 'settings'>(null);
+  const time = useRef(0);
+  const from = (m: number) => (m === 0 ? 'Surface' : `${m} m checkpoint`);
+
+  // The diver stands above the DIVE box and is as big as the free space allows
+  const feet = size.h - 176;
+  const scale = Math.min((size.w * 0.62) / 130, (feet - inset.top - 70) / 235, 2.3);
+
+  return (
+    <View style={{ flex: 1 }} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+      {size.w > 0 && (
+        <View style={StyleSheet.absoluteFill}>
+          <Animated2D width={size.w} height={size.h} draw={(c, dt) => {
+            const t = (time.current += dt);
+            drawBeach(c, size.w, size.h, feet, t);
+            c.drawOval(rect(size.w / 2 - 52 * scale, feet - 6 * scale, 104 * scale, 13 * scale), fill('#B98F4E', 0.28));
+            c.save();
+            c.translate(size.w / 2, feet - 86 * scale + Math.sin(t * 2.1) * 1.5);
+            c.scale(scale, scale);
+            drawDiver(c, save.gear, { t, swim: 0, power: 0, facing: 1, tilt: Math.sin(t * 1.05) * 1.2 });
+            c.restore();
+          }} />
+        </View>
+      )}
+      <Pressable accessibilityRole="button" accessibilityLabel="Settings" hitSlop={10} onPress={() => setOpen('settings')} style={[s.settings, { top: inset.top + 12 }]}>
+        <Icon name="gear" size={26} />
+      </Pressable>
+      <View style={s.bottom}>
+        <Pressable accessibilityRole="button" onPress={onDive} style={({ pressed }) => [s.dive, { transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
+          <T bold size={34} color="#FFFFFF" style={{ letterSpacing: 5 }}>DIVE</T>
+        </Pressable>
+        <View style={{ height: 40, justifyContent: 'center' }}>
+          {save.checkpoints.length > 0 && (
+            <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setOpen('start')} style={s.from}>
+              <T bold color={C.ink}>Start from: {from(save.startFrom)}</T>
+              <Icon name="chevron" size={18} />
+            </Pressable>
+          )}
+        </View>
+      </View>
+      {open === 'start' && (
+        <Sheet title="Start from" onClose={() => setOpen(null)}>
+          {[0, ...save.checkpoints].map((m) => (
+            <Button key={m} title={from(m)} kind={m === save.startFrom ? 'main' : 'quiet'} onPress={() => { setSave({ ...save, startFrom: m }); setOpen(null); }} />
+          ))}
+        </Sheet>
+      )}
+      {open === 'settings' && <Settings save={save} setSave={setSave} onReset={onReset} onClose={() => setOpen(null)} />}
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  settings: { position: 'absolute', right: 18, width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFFFFFB0', alignItems: 'center', justifyContent: 'center' },
+  bottom: { position: 'absolute', left: 28, right: 28, bottom: 14, alignItems: 'center', gap: 6 },
+  dive: { width: '100%', maxWidth: 380, height: 92, borderRadius: 30, backgroundColor: C.mainDark, alignItems: 'center', justifyContent: 'center', shadowColor: '#0B5E78', shadowOpacity: 0.3, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 6 },
+  from: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+});

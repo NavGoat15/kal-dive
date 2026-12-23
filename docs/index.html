@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Kal Dive</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#BDEBFA">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Kal Dive">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <style>
+    html, body { height: 100%; margin: 0; background: #BDEBFA; }
+    body { position: fixed; inset: 0; overflow: hidden; overscroll-behavior: none; touch-action: manipulation;
+      -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+      font-family: system-ui, sans-serif; color: #0B3A53; }
+    #root { display: flex; flex: 1; height: 100%; }
+    #loading, #turn { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 30px; text-align: center; font-size: 24px; font-weight: 800; }
+    #root:not(:empty) ~ #loading { display: none; }
+    #turn { display: none; background: #BDEBFA; z-index: 99; }
+    @media (orientation: landscape) and (max-height: 500px) { #turn { display: flex; } }
+  </style>
+</head>
+<body>
+  <noscript>Kal Dive needs JavaScript.</noscript>
+  <div id="root"></div>
+  <div id="loading">Kal Dive</div>
+  <div id="turn">Turn your phone upright to dive</div>
+<script src="/kal-dive/_expo/static/js/web/index-b4f632081d76728d28bde9125f2e1540.js" defer></script>
+</body>
+</html>
