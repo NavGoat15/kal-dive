@@ -8,7 +8,12 @@ export const LOOT_RARITY = [
 ];
 
 // The ids are saved on the phone, so they keep their first names even when the item has changed.
-export interface LootItem { id: string; name: string; zone: number; rarity: number; value: number }
+export interface LootItem { id: string; name: string; zone: number; rarity: number; value: number; wreck?: boolean } // wreck = only lies in the captain's room of a submarine
+
+/** The zones after the first ocean have one thing of each rarity. `value` is what the common one is worth. */
+function later(zone: number, value: number, things: [id: string, name: string][]): LootItem[] {
+  return things.map(([id, name], rarity) => ({ id, name, zone, rarity, value: Math.round(value * [1, 2, 4, 8, 20][rarity]) }));
+}
 
 export const LOOT: LootItem[] = [
   { id: 'seashell', name: 'Black shell', zone: 0, rarity: 0, value: 3 },
@@ -65,10 +70,24 @@ export const LOOT: LootItem[] = [
   { id: 'anglerlight', name: 'Dead angler light', zone: 5, rarity: 0, value: 65 },
   { id: 'citymask', name: 'City guard\'s mask', zone: 5, rarity: 1, value: 130 },
   { id: 'kingseal', name: 'Seal of the last king', zone: 5, rarity: 2, value: 265 },
+  ...later(6, 85, [['icetusk', 'Narwhal tusk'], ['iceaxe', 'Frozen ice axe'], ['icegem', 'Blue ice gem'], ['journal', 'Explorer\'s journal'], ['frostcrown', 'Crown of frost']]),
+  ...later(7, 118, [['mammoth', 'Mammoth tooth'], ['sledbell', 'Sled bell'], ['iceidol', 'Ice idol'], ['northstar', 'North star stone'], ['whitepearl', 'White whale pearl']]),
+  ...later(8, 163, [['frozenrose', 'Frozen sea rose'], ['runestone', 'Rune stone'], ['warhorn', 'Silver war horn'], ['giantring', 'Ring of a giant'], ['winterheart', 'Heart of winter']]),
+  ...later(9, 215, [['ashglass', 'Ash glass'], ['meltedcoins', 'Melted coins'], ['fireopal', 'Fire opal'], ['bronzemask', 'Bronze war mask'], ['emberfeather', 'Ember feather']]),
+  ...later(10, 295, [['sulfur', 'Sulfur crystal'], ['basaltknife', 'Basalt knife'], ['goldskull', 'Gilded skull'], ['hammer', 'Forge hammer'], ['sunstone', 'Sun stone']]),
+  ...later(11, 408, [['magmapearl', 'Magma pearl'], ['burntscale', 'Burnt scale'], ['ironheart', 'Iron heart'], ['fireblade', 'Blade that never cooled'], ['calderaeye', 'Eye of the Caldera']]),
+  ...later(12, 520, [['deadcoin', 'Dead man\'s coin'], ['coffinnail', 'Silver coffin nail'], ['boneflute', 'Bone flute'], ['ghostlamp', 'Ghost lamp'], ['blackcrown', 'Black crown']]),
+  ...later(13, 720, [['voidshard', 'Void shard'], ['stoneeye', 'Stone eye'], ['kinghand', 'Gauntlet of a king'], ['whisperbox', 'Whisper box'], ['starmap', 'Drowned star map']]),
+  ...later(14, 1000, [['throneshard', 'Throne shard'], ['godtooth', 'Tooth of the old god'], ['scepter', 'Sunken scepter'], ['deepbook', 'Book of the Deep'], ['lastlight', 'The last light']]),
+  // One in each submarine
+  { id: 'blackbox', name: 'Captain\'s black box', zone: 3, rarity: 4, value: 900, wreck: true },
+  { id: 'icecore', name: 'Frozen reactor core', zone: 7, rarity: 4, value: 14000, wreck: true },
+  { id: 'codemachine', name: 'Burnt code machine', zone: 10, rarity: 4, value: 38000, wreck: true },
+  { id: 'lastsignal', name: 'The last signal', zone: 13, rarity: 4, value: 100000, wreck: true },
 ];
 
 export const LOOT_BY_ID: Record<string, LootItem> = Object.fromEntries(LOOT.map((l) => [l.id, l]));
 
 // By zone: what one loose coin is worth, and the coins inside a chest.
-export const COIN_VALUE = [1, 3, 7, 18, 45, 90];
-export const CHEST_COINS = [2, 6, 15, 40, 100, 200];
+export const COIN_VALUE = [1, 3, 7, 18, 45, 90, 140, 200, 280, 420, 580, 800, 1150, 1600, 2200];
+export const CHEST_COINS = [2, 6, 15, 40, 100, 200, 320, 450, 620, 950, 1300, 1800, 2600, 3600, 5000];

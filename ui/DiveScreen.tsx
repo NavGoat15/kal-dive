@@ -12,7 +12,8 @@ import { DRAWINGS } from '../data/quests';
 import { SUPPLIES } from '../data/supplies';
 import { darkAt, ZONES } from '../data/zones';
 import { CAVES, depthOf, makeDive, rescue, step, useKit as spendKit, wayHome, type Dive, type DiveEvent } from '../game/dive';
-import { perksOf, storyNow } from '../game/quests';
+import { hidden } from '../game/hunter';
+import { dayKey, perksOf, stormOn, storyNow } from '../game/quests';
 import { ownedGear, type Save } from '../game/save';
 import { DIVE_LESSONS, mayGoHome, maySkip, protect } from '../game/tutor';
 import { Animated2D, Button, C, Coins, GearIcon, Glow, Glowing, GoingDown, Icon, Sheet, sharpness, SupplyIcon, T } from './kit';
@@ -39,10 +40,12 @@ function eventToast(e: DiveEvent, d?: Dive): Toast | null {
     case 'pressure': return { text: 'Too deep! Swim up', color: C.red, big: true };
     case 'turnBack': return { text: 'Turn back now: just enough air to get out', color: C.gold, big: true };
     case 'trophy': return { text: `${BOSS[e.zone].name} beaten  +${e.amount}`, color: C.gold, big: true };
-    case 'cave': return { text: CAVES[e.zone].name, color: C.ink, big: true };
+    case 'cave': return { text: CAVES[e.place].name, color: C.ink, big: true };
     case 'opened': return { text: { rock: 'The wall breaks', lock: 'The lock opens', switch: 'A heavy door opens' }[e.what], color: C.gold };
-    case 'prop': return e.kind === 'pocket' ? { text: 'Air pocket: your air is full again', color: '#8FC4CC' } : e.kind === 'key' ? { text: 'You found a key. Find the locked door', color: C.gold }
+    case 'prop': return e.kind === 'piece' ? { text: 'A torn piece of a treasure map. You keep it, even after a rescue', color: C.gold, big: true } : e.kind === 'pocket' ? { text: 'Air pocket: your air is full again', color: '#8FC4CC' } : e.kind === 'key' ? { text: 'You found a key. Find the locked door', color: C.gold }
       : e.kind === 'switch' ? { text: 'Something moves behind the walls', color: C.gold } : e.kind === 'drawing' ? { text: DRAWINGS[d?.cave?.zone ?? 0], color: '#D88A4A', long: true } : null;
+    case 'dug': return { text: `Treasure dug up  +${e.amount.toLocaleString('en-US')} coins and ${LOOT_BY_ID[e.id].name}`, color: C.gold, big: true };
+    case 'hunter': return { near: { text: 'Something huge is near. Stop beside a rock and do not move!', color: C.red, big: true, long: true }, lost: { text: 'It lost you. Stay still', color: C.good }, strike: null, escaped: { text: 'The Hunter is gone', color: C.good, big: true }, full: { text: 'The Hunter swims away', color: C.good } }[e.what];
     case 'photo': return { text: `Photo taken: ${{ turtle: 'Old Turtle', dolphin: 'Dolphin', whale: 'Gray Whale' }[e.id]}`, color: '#8FC4CC' };
     case 'supply': return e.id === 'lift' ? null : { text: SUPPLIES[e.id].name, color: C.good };
     case 'bagFull': return { text: 'Your bag is full. Swim home', color: C.gold };
@@ -109,7 +112,7 @@ const CoinChip = memo(function CoinChip({ n }: { n: number }) {
 });
 
 /** Everything on screen that depends on the dive. Compared field by field, and only redrawn when one changed. */
-interface Shown { hp: number; hpPart: number; air: number; airPart: number; depth: string; deep: boolean; angle: number | null; bag: number; coins: number; zone: string; home: boolean; kit: number; boss: string; bossPart: number; key: boolean; busy: string }
+interface Shown { hp: number; hpPart: number; air: number; airPart: number; depth: string; deep: boolean; angle: number | null; bag: number; coins: number; zone: string; home: boolean; kit: number; boss: string; bossPart: number; key: boolean; busy: string; hunter: string }
 
 function shownNow(d: Dive, save: Save): Shown {
   const depth = depthOf(d);
@@ -120,12 +123,13 @@ function shownNow(d: Dive, save: Save): Shown {
   }
   return {
     hp: Math.ceil(d.hp), hpPart: Math.ceil((d.hp / d.maxHp) * 200) / 2, air: Math.ceil(d.air), airPart: Math.ceil((d.air / d.maxAir) * 200) / 2, angle, bag: d.bag.length, coins: save.coins + d.coins,
-    depth: save.gear.computer > 0 ? `${depth.toFixed(1)} m` : `about ${Math.round(depth)} m`,
+    depth: save.gear.computer > 0 ? `${depth.toFixed(depth < 1000 ? 1 : 0)} m` : `about ${Math.round(depth)} m`,
     deep: d.pressed > 0, kit: d.kitLeft, key: d.key,
     boss: d.boss ? FOE[d.boss.kind].name : '', bossPart: d.boss ? Math.ceil((d.boss.hp / d.boss.maxHp) * 100) : 0,
     busy: d.repel > 0 ? `Repellent ${Math.ceil(d.repel)} s` : d.flare > 0 ? `Flare ${Math.ceil(d.flare)} s` : '',
     zone: !d.cave && d.zone >= 0 && d.t - (zoneSince.get(d) ?? 0) < 3 ? ZONES[d.zone].name : '',
     home: d.canGoHome,
+    hunter: !d.hunter || d.cave || d.hunter.state === 'leave' ? '' : hidden(d) ? 'Hidden. Do not move' : d.hunter.state === 'warn' ? 'Something is coming. Hide!' : d.hunter.state === 'search' ? 'It is looking for you' : 'It sees you! Hide beside a rock',
   };
 }
 
@@ -158,6 +162,7 @@ const Hud = memo(function Hud({ dive, save, lesson, update, onPause, onHome }: {
         <View><BagChip n={now.bag} max={dive.bagMax} /><Glow name="bag" /></View>
         <CoinChip n={now.coins} />
         {now.key && <View style={s.chip}><T bold size={12} color={C.gold}>Key</T></View>}
+        {dive.storm && <View style={s.chip}><T bold size={12} color="#E9C48C">Storm: loot x2</T></View>}
         {now.busy !== '' && <View style={s.chip}><T bold size={12} color={C.good}>{now.busy}</T></View>}
         </View>
         {quest && lesson === null && <View style={s.quest}><T size={11} bold color="#E9C48C" lines={1}>{quest.goal}</T></View>}
@@ -171,6 +176,9 @@ const Hud = memo(function Hud({ dive, save, lesson, update, onPause, onHome }: {
           <View style={[s.bar, { flexGrow: 0, flexShrink: 0, flexBasis: 11, alignSelf: 'stretch' }]}><View style={[s.barFill, { backgroundColor: '#C2503A', width: `${now.bossPart}%` }]} /></View>
         </View>
       )}
+      <View pointerEvents="none" style={[s.boss, { top: inset.top + 8 }, fade(now.hunter !== '' && now.boss === '', 200)]}>
+        <View style={[s.hunter, now.hunter.startsWith('Hidden') && { borderColor: C.good }]}><T bold size={15} color={now.hunter.startsWith('Hidden') ? C.good : '#F0B0A0'}>{now.hunter || ' '}</T></View>
+      </View>
       <View pointerEvents="none" style={[s.middle, { top: '64%', left: '20%', right: '20%' }]}>
         <View style={fade(now.zone !== '', 800)}><T bold caps size={26} color={C.ink} style={s.zone}>{ZONES[Math.max(0, dive.zone)].name}</T></View>
       </View>
@@ -208,9 +216,10 @@ const Fight = memo(function Fight({ dive, left, lefty }: { dive: Dive; left: num
 const NO_GLOW: string[] = [];
 const HANDS_OFF = { touchAction: 'none', userSelect: 'none', cursor: 'pointer' } as unknown as ViewStyle;
 
+const HUNTER_SOUND = { near: 'hunter', lost: undefined, strike: 'strike', escaped: 'win', full: undefined } as const;
 const EVENT_SOUND: Partial<Record<DiveEvent['type'], Sfx>> = {
   loot: 'loot', coin: 'coin', gear: 'chest', treasure: 'chest', hurt: 'hurt', noAir: 'alarm', lowAir: 'alarm', pressure: 'alarm', turnBack: 'alarm', swing: 'swing', hit: 'hit', strike: 'strike', kill: 'kill', boss: 'boss',
-  trophy: 'win', cave: 'cave', outside: 'cave', opened: 'chest', prop: 'bubble', photo: 'coin', supply: 'bubble', checkpoint: 'win',
+  trophy: 'win', dug: 'win', cave: 'cave', outside: 'cave', opened: 'chest', prop: 'bubble', photo: 'coin', supply: 'bubble', checkpoint: 'win',
 };
 
 export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: Look; setSave: (s: Save) => void; onEnd: (d: Dive) => void }) {
@@ -218,7 +227,8 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
   const teaching = save.tutor === 'dive';
   const [lesson, setLesson] = useState(0);
   // Everything heavy happens here, before the dive clock starts
-  const [dive] = useState(() => makeDive(save.gear, teaching ? 0 : save.startFrom, save.checkpoints, save.found, Math.random, ownedGear(save), { perks: perksOf(save), kit: save.kit, kitLeft: save.kit ? save.supplies[save.kit] ?? 0 : 0, reel: save.reel }));
+  const [dive] = useState(() => makeDive(save.gear, teaching ? 0 : save.seas[save.ocean].startFrom, save.seas[teaching ? 0 : save.ocean].checkpoints, save.found, Math.random, ownedGear(save), {
+    ocean: teaching ? 0 : save.ocean, storm: !teaching && stormOn(save, dayKey()), calm: teaching, piece: save.dives > 3 && !save.spot, spot: save.spot, perks: perksOf(save), kit: save.kit, kitLeft: save.kit ? save.supplies[save.kit] ?? 0 : 0, reel: save.reel }));
   const [view] = useState(() => newView(dive, look, diveRes(height)));
   useEffect(() => () => freeView(view), [view]);
   if (process.env.EXPO_PUBLIC_TEST) (globalThis as { dive?: Dive }).dive = dive; // speed tests only, not in the published game
@@ -260,12 +270,13 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
     }
     if (dive.events.length > 0) {
       for (const e of dive.events) {
-        const next = eventToast(e, dive), noise = EVENT_SOUND[e.type];
+        const next = eventToast(e, dive), noise = e.type === 'hunter' ? HUNTER_SOUND[e.what] : EVENT_SOUND[e.type];
         if (noise) sfx(noise);
         if (e.type === 'zone') zoneSince.set(dive, dive.t);
         if (next) showToast.current(next);
         if (e.type === 'hurt' || e.type === 'lowAir' || e.type === 'pressure') buzz('hurt');
-        else if (e.type === 'checkpoint' || e.type === 'gear' || e.type === 'treasure' || e.type === 'trophy') buzz('win');
+        else if (e.type === 'checkpoint' || e.type === 'gear' || e.type === 'treasure' || e.type === 'trophy' || e.type === 'dug') buzz('win');
+        else if (e.type === 'hunter' && e.what === 'near') buzz('hurt');
         else if (e.type === 'loot' || e.type === 'coin') buzz('tap');
       }
       dive.events.length = 0;
@@ -274,7 +285,7 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
     if (hudClock.current > 0.1) {
       hudClock.current = 0;
       updateHud.current();
-      const m = dive.boss ? 1 : dive.cave ? 0.75 : 0.15 + 0.6 * darkAt(dive.y); // the deeper, the darker the music
+      const m = dive.boss || dive.hunter ? 1 : dive.cave ? 0.75 : 0.15 + 0.6 * darkAt(dive.y); // the deeper, the darker the music
       if (Math.abs(m - mood.current) > 0.05) setMood((mood.current = m));
     }
     if (dive.over) end();
@@ -391,6 +402,7 @@ const s = StyleSheet.create({
   zone: { textAlign: 'center', letterSpacing: 4, textShadowColor: '#04080B', textShadowRadius: 8, textShadowOffset: { width: 0, height: 1 } },
   bottom: { position: 'absolute', left: '30%', right: '30%', alignItems: 'center' },
   quest: { alignSelf: 'flex-start', backgroundColor: '#0A1218A0', borderRadius: 3, paddingHorizontal: 6, paddingVertical: 1 },
+  hunter: { backgroundColor: '#1A0A0CE8', borderWidth: 1.5, borderColor: '#C2503A', borderRadius: 4, paddingHorizontal: 12, paddingVertical: 4 },
   boss: { position: 'absolute', left: '34%', right: '16%', alignItems: 'center', gap: 3 },
   attack: { position: 'absolute', width: 96, height: 96, borderRadius: 48, borderWidth: 2, borderColor: '#E9A27A', alignItems: 'center', justifyContent: 'center' },
   kit: { position: 'absolute', width: 60, height: 60, marginHorizontal: 18, borderRadius: 30, borderWidth: 1.5, borderColor: '#6E7B80', backgroundColor: glass, alignItems: 'center', justifyContent: 'center' },

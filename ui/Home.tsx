@@ -5,20 +5,24 @@ import { drawDeck, drawLamps, drawRain, drawStorm, drawWaves, warmDive, WAVE } f
 import { standPose } from '../art/swim';
 import { Atlas, put, putAt, vivid } from '../art/sprites';
 import { BOSS } from '../data/foes';
-import { itemOf, SUIT_SAFE_DEPTH, type GearLevels } from '../data/gear';
+import { itemOf, type GearLevels } from '../data/gear';
 import type { Look } from '../data/looks';
-import { nextSuit, type Save } from '../game/save';
+import { OCEANS, safeDepth, suitSea } from '../data/zones';
+import { dayKey, stormOn } from '../game/quests';
+import { atSea, nextSuit, oceanOpen, type Save } from '../game/save';
 import { Animated2D, Avatar, Button, C, Glow, Icon, Meter, Sheet, sharpness, T, useDiver } from './kit';
 import { diveRes } from './DiveScreen';
 import { useScreen } from './screen';
 import { Settings } from './Settings';
 
-interface Props { save: Save; look: Look; onEditLook: () => void; setSave: (s: Save) => void; onDive: () => void; onMarket: () => void; onReset: () => void }
+interface Props { save: Save; look: Look; onEditLook: () => void; setSave: (s: Save) => void; onDive: () => void; onMarket: () => void; onMap: () => void; onReset: () => void }
 
-export function Home({ save, look, onEditLook, setSave, onDive, onMarket, onReset }: Props) {
+export function Home({ save, look, onEditLook, setSave, onDive, onMarket, onMap, onReset }: Props) {
   const { height, inset } = useScreen();
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [open, setOpen] = useState<null | 'start' | 'settings'>(null);
+  const { ocean } = save, sea = save.seas[ocean], { first, last } = OCEANS[ocean], storm = stormOn(save, dayKey()), more = oceanOpen(save, 1);
+  const won = Math.round((save.trophies.filter((z) => z >= first && z <= last).length / (last - first + 1)) * 6);
   const from = (m: number) => (m === 0 ? 'Surface' : `${m} m checkpoint`);
 
   // Draw the pieces of the dive now, so pressing DIVE starts right away
@@ -29,18 +33,18 @@ export function Home({ save, look, onEditLook, setSave, onDive, onMarket, onRese
       const start = performance.now(), opening = start - born < 1300;
       let done = false;
       // Fast behind the opening screen, then one piece at a time with a rest, so slow phones stay smooth
-      do done = warmDive(diveRes(height)); while (!done && opening && performance.now() - start < 40);
+      do done = warmDive(diveRes(height), ocean); while (!done && opening && performance.now() - start < 40);
       if (!done) id = setTimeout(work, opening ? 5 : Math.max(50, (performance.now() - start) * 4));
     };
     id = setTimeout(work, 60);
     return () => clearTimeout(id);
-  }, [height]);
+  }, [height, ocean]);
 
   return (
     <View style={{ flex: 1 }} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       {size.w > 0 && (
         <View style={StyleSheet.absoluteFill}>
-          <HomeScene w={size.w} h={size.h} top={inset.top} gear={save.gear} look={look} won={save.trophies.length} />
+          <HomeScene w={size.w} h={size.h} top={inset.top} gear={save.gear} look={look} won={won} ocean={ocean} storm={storm} />
         </View>
       )}
       <Pressable accessibilityRole="button" accessibilityLabel="Edit your diver" hitSlop={8} onPress={onEditLook} style={[s.avatar, { top: inset.top + 10, left: inset.left + 14 }]}>
@@ -51,14 +55,15 @@ export function Home({ save, look, onEditLook, setSave, onDive, onMarket, onRese
         <Icon name="gear" size={26} />
       </Pressable>
       <View style={[s.bottom, { right: 18, bottom: inset.bottom + 6 }]}>
+        {storm && <T bold size={14} color="#E9C48C" style={s.storm}>Storm day: loot pays double</T>}
         <Pressable accessibilityRole="button" onPress={onDive} style={({ pressed }) => [s.dive, { opacity: pressed ? 0.75 : 1 }]}>
           <T bold size={36} color="#FFF6EA" style={{ letterSpacing: 12, marginRight: -12 }}>DIVE</T>
           <Glow name="dive" />
         </Pressable>
         <View style={{ height: 36, justifyContent: 'center' }}>
-          {save.checkpoints.length > 0 && (
+          {(more || sea.checkpoints.length > 0) && (
             <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setOpen('start')} style={s.from}>
-              <T bold color={C.ink}>Start from: {from(save.startFrom)}</T>
+              <T bold color={C.ink} lines={1}>{more ? `${OCEANS[ocean].name}: ${sea.startFrom ? `${sea.startFrom} m` : 'surface'}` : `Start from: ${from(sea.startFrom)}`}</T>
               <Icon name="chevron" size={18} />
             </Pressable>
           )}
@@ -66,8 +71,9 @@ export function Home({ save, look, onEditLook, setSave, onDive, onMarket, onRese
       </View>
       {open === 'start' && (
         <Sheet title="Start from" onClose={() => setOpen(null)}>
-          {[0, ...save.checkpoints].map((m) => (
-            <Button key={m} title={from(m)} style={m === save.startFrom && { borderColor: C.ink }} onPress={() => { setSave({ ...save, startFrom: m }); setOpen(null); }} />
+          {more && <Button kind="main" title="Choose another ocean" onPress={onMap} />}
+          {[0, ...sea.checkpoints].map((m) => (
+            <Button key={m} title={from(m)} style={m === sea.startFrom && { borderColor: C.ink }} onPress={() => { setSave(atSea(save, { startFrom: m })); setOpen(null); }} />
           ))}
         </Sheet>
       )}
@@ -84,7 +90,7 @@ function NextSuit({ save, top, left, onPress }: { save: Save; top: number; left:
   const todo = ready ? 'Ready! Buy it in the Market'
     : save.coins < price ? `${save.coins.toLocaleString('en-US')} of ${price.toLocaleString('en-US')} coins`
       : `Beat the ${BOSS[boss!].name.replace('The ', '')}`;
-  const title = `Next suit: ${SUIT_SAFE_DEPTH[piece.level]} m`;
+  const sea = suitSea(piece.level), title = `Next suit: ${sea ? OCEANS[sea].name : `${safeDepth(piece.level, 0)} m`}`;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${title}. ${itemOf(piece).name}. ${todo}`} onPress={onPress} style={[s.next, { top, left }]}>
       <T bold size={14} lines={1}>{title}</T>
@@ -95,7 +101,7 @@ function NextSuit({ save, top, left, onPress }: { save: Save; top: number; left:
   );
 }
 
-const HomeScene = memo(function HomeScene({ w, h, top, gear, look, won }: { w: number; h: number; top: number; gear: GearLevels; look: Look; won: number }) {
+const HomeScene = memo(function HomeScene({ w, h, top, gear, look, won, ocean, storm }: { w: number; h: number; top: number; gear: GearLevels; look: Look; won: number; ocean: number; storm: boolean }) {
   const time = useRef(0);
   // The diver stands in the middle, as big as the height allows, between the bar and the DIVE button
   const feet = h - 44;
@@ -107,7 +113,7 @@ const HomeScene = memo(function HomeScene({ w, h, top, gear, look, won }: { w: n
     const atlas = new Atlas();
     return {
       atlas,
-      sky: atlas.bake('sky', [0, 0, w, h], 0.6, (c) => drawStorm(c, w, h, sea, won / 6)),
+      sky: atlas.bake('sky', [0, 0, w, h], 0.6, (c) => drawStorm(c, w, h, sea, storm ? 0 : won / 6, ocean ? OCEANS[ocean].color : '')),
       far: atlas.bake('far', [0, 0, w + WAVE, 90], Math.min(sharp, 2), (c) => drawWaves(c, w, 90, false)),
       near: atlas.bake('near', [0, 0, w + WAVE, 130], Math.min(sharp, 2), (c) => drawWaves(c, w, 130, true)),
       deck: atlas.bake('deck', [0, -4, w, h - feet + 6], Math.min(sharp, 1.5), (c) => drawDeck(c, w, h - feet)),
@@ -115,7 +121,7 @@ const HomeScene = memo(function HomeScene({ w, h, top, gear, look, won }: { w: n
       rain: atlas.bake('rain', [0, 0, 200, 200], sharp, drawRain),
       shadow: atlas.paint('shadow', [-60, -7, 120, 14], sharp, (c) => { c.fillStyle = vivid('#020507', 0.6); c.beginPath(); c.ellipse(0, 0, 56, 5, 0, 0, Math.PI * 2); c.fill(); }),
     };
-  }, [w, h, feet, sea, sharp, won]);
+  }, [w, h, feet, sea, sharp, won, ocean, storm]);
   useEffect(() => () => scene.atlas.free(), [scene]);
   return (
     <Animated2D width={w} height={h} sharp={sharp} opaque draw={(ctx, dt) => {
@@ -131,7 +137,7 @@ const HomeScene = memo(function HomeScene({ w, h, top, gear, look, won }: { w: n
       ctx.scale(scale, scale);
       drawDiver(ctx, diver, standPose(t));
       ctx.restore();
-      ctx.globalAlpha = 1 - 0.14 * won; // the storm calms down with every beaten boss
+      ctx.globalAlpha = storm ? 1 : 1 - 0.14 * won; // the storm calms down with every beaten boss
       const fall = (t * 620) % 200, slide = (t * 136) % 200;
       for (let y = fall - 200; y < h; y += 200) for (let x = -slide; x < w; x += 200) putAt(ctx, scene.rain, x, y);
       ctx.globalAlpha = 1;
@@ -145,5 +151,6 @@ const s = StyleSheet.create({
   next: { position: 'absolute', width: '27%', minWidth: 160, minHeight: 52, justifyContent: 'center', gap: 2, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 4, borderWidth: 1, borderColor: '#4A5D66', backgroundColor: '#0A1218B0' },
   bottom: { position: 'absolute', width: '31%', alignItems: 'center', gap: 4 },
   dive: { width: '100%', height: 76, borderRadius: 4, borderWidth: 1, borderColor: '#D98A5E', backgroundColor: C.main, alignItems: 'center', justifyContent: 'center' },
+  storm: { backgroundColor: '#0A1218C0', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 3 },
   from: { flexDirection: 'row', alignItems: 'center', gap: 4 },
 });

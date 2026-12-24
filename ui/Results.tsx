@@ -4,7 +4,9 @@ import { LOOT_BY_ID, LOOT_RARITY } from '../data/loot';
 import { itemOf, RARITY, samePiece } from '../data/gear';
 import { bagValue, type Dive } from '../game/dive';
 import { isDone, levelOf, progress, sideNow, storyNow } from '../game/quests';
-import { diveXp, equip, type Save } from '../game/save';
+import { MAP_PIECES } from '../data/tuning';
+import { OCEANS } from '../data/zones';
+import { diveXp, equip, stormPay, type Save } from '../game/save';
 import { Button, C, Card, Coins, GearIcon, ItemIcon, Meter, T } from './kit';
 import { useScreen } from './screen';
 
@@ -44,6 +46,8 @@ export function Results({ dive, before, save, setSave, onMarket, onAgain, onQues
             {isDone(save, q) ? <Button kind="main" title="Reward" onPress={onQuests} /> : <T bold color="#E9C48C">{Math.min(q.need, progress(save, q.key))} of {q.need}</T>}
           </Card>
         ))}
+        {stormPay(dive) > 0 && <Card style={[s.item, { borderColor: '#8A6B36' }]}><View style={{ flex: 1 }}><T bold size={16}>Storm bonus</T><T size={13} color={C.soft}>Paid now. You can still sell the loot.</T></View><Coins n={stormPay(dive)} /></Card>}
+        {dive.pieces > 0 && <Card style={[s.item, { borderColor: '#8A6B36' }]}><View style={{ flex: 1 }}><T bold size={16}>{save.spot ? 'Your treasure map is complete' : 'A torn piece of a treasure map'}</T><T size={13.5} color={C.soft}>{save.spot ? `The X is in the ${OCEANS[save.spot.ocean].name}, ${save.spot.depth.toLocaleString('en-US')} m deep. An arrow shows the way.` : `${save.pieces} of ${MAP_PIECES} pieces`}</T></View></Card>}
         {save.news.map((n, i) => <Card key={`n${i}`} style={s.item}><ItemIcon id={n.id} size={40} /><T style={{ flex: 1 }}>Sold at the market while you were diving</T><Coins n={n.coins} /></Card>)}
         {dive.gearFound.map((g) => {
           const at = save.spares.findIndex((x) => samePiece(x, g));

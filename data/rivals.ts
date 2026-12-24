@@ -1,8 +1,8 @@
-// The other divers on the depth list. They are part of the story, not real players. Deepest first; the sea floor is at 2000 m.
+// The other divers on the depth list. They are part of the story, not real players. Deepest first; the deepest sea floor is at 4000 m.
 export const RIVALS: [name: string, meters: number][] = [
-  ['Mother Ash', 1940], ['Halvard Rook', 1815], ['The Quiet One', 1660], ['Sable Orr', 1475], ['Nox', 1290], ['Ivo Strand', 1105],
-  ['Marrow', 930], ['Greta Holm', 780], ['Tomas Vey', 655], ['Blind Pike', 540], ['Runa Skar', 448], ['Cutter', 366],
-  ['Anselm Dray', 298], ['Vera Kosta', 242], ['Hollow Jack', 198], ['Mika Thorn', 163], ['Odile Crane', 134], ['Brack', 109],
+  ['Mother Ash', 3950], ['Halvard Rook', 3600], ['The Quiet One', 3200], ['Sable Orr', 2750], ['Nox', 2300], ['Ivo Strand', 1900],
+  ['Marrow', 1500], ['Greta Holm', 1150], ['Tomas Vey', 850], ['Blind Pike', 620], ['Runa Skar', 480], ['Cutter', 390],
+  ['Anselm Dray', 310], ['Vera Kosta', 245], ['Hollow Jack', 198], ['Mika Thorn', 163], ['Odile Crane', 134], ['Brack', 109],
   ['Sten Kolder', 88], ['Dr. Imre Sand', 71], ['Yara Flint', 57], ['Two-Knife Lou', 45], ['Pell Harrow', 36], ['Edda Wren', 28],
   ['Rusty Bo', 21], ['Klaas Moor', 16], ['Little Finch', 12], ['Old Oddvar', 8], ['Jory Pale', 5], ['Grey Will', 2],
 ];

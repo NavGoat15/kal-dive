@@ -3,25 +3,24 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut, ZoomIn } from 'react-native-reanimated';
 import { BOSS } from '../data/foes';
-import { ZONES, zoneAt, yAtDepth } from '../data/zones';
+import { CONQUERED } from '../data/quests';
+import { OCEANS, zoneOf, ZONES } from '../data/zones';
 import { levelOf } from '../game/quests';
 import type { Save } from '../game/save';
 import { C, FoeIcon, Icon, T } from './kit';
 import { prepareSound, sfx } from './sound';
 
-export interface Moment { kind: 'boss' | 'zone' | 'level' | 'end'; n: number }
+export interface Moment { kind: 'boss' | 'zone' | 'level' | 'ocean'; n: number }
 
 /** What is worth a big screen after a dive. */
 export function momentsOf(before: Save, after: Save): Moment[] {
   const out: Moment[] = after.trophies.filter((z) => !before.trophies.includes(z)).map((n) => ({ kind: 'boss', n }));
-  const a = before.dives ? zoneAt(yAtDepth(before.deepest)) : 0, b = zoneAt(yAtDepth(after.deepest) - 5);
-  if (b > a) out.push({ kind: 'zone', n: b });
+  after.seas.forEach((sea, o) => { const b = zoneOf(o, sea.deepest); if (b > zoneOf(o, before.seas[o].deepest)) out.push({ kind: 'zone', n: b }); });
   const lv = levelOf(after.xp).level;
   if (lv > levelOf(before.xp).level) out.push({ kind: 'level', n: lv });
+  OCEANS.forEach((o, n) => { if (out.some((m) => m.kind === 'boss' && m.n === o.last)) out.push({ kind: 'ocean', n }); });
   return out;
 }
-
-const END = ['The singing has stopped.', 'The city was fed for a thousand years, so that something under it would sleep. You did what its king could not.', 'Old Oddvar has put the lamp on. Vera poured four glasses and says yours is free. It is the only free thing they ever gave away.', 'The sea is quiet now. It is still deep, and it is still yours.'];
 
 export function Celebrate({ moments, onDone }: { moments: Moment[]; onDone: () => void }) {
   const [i, setI] = useState(0);
@@ -30,7 +29,7 @@ export function Celebrate({ moments, onDone }: { moments: Moment[]; onDone: () =
   const show: [string, string, ReactNode] = m.kind === 'boss' ? ['Beaten', BOSS[m.n].name, <FoeIcon key="f" id={BOSS[m.n].id} size={250} />]
     : m.kind === 'zone' ? [`Below ${ZONES[m.n].from} m`, ZONES[m.n].name, <Icon key="i" name="Map" size={130} color="#6E9AA6" />]
       : m.kind === 'level' ? ['Diver level', String(m.n), <Icon key="i" name="Diver" size={130} color="#D0A04A" />]
-        : ['The end', 'Kal Dive', <Icon key="i" name="Home" size={110} color="#D0A04A" />];
+        : ['Ocean conquered', OCEANS[m.n].name, <Icon key="i" name="Map" size={120} color={OCEANS[m.n].color} />];
   return (
     <Animated.View entering={FadeIn.duration(250)} style={s.full}>
       <Pressable accessibilityRole="button" accessibilityLabel="Continue" style={[s.page, { flexDirection: 'row', gap: 40 }]} onPress={() => (i + 1 < moments.length ? setI(i + 1) : onDone())}>
@@ -38,9 +37,10 @@ export function Celebrate({ moments, onDone }: { moments: Moment[]; onDone: () =
         <Animated.View key={`t${i}`} entering={FadeInDown.delay(180).duration(380)} style={{ alignItems: 'center', gap: 6, flexShrink: 1, maxWidth: 480 }}>
           <T bold caps size={18} color="#E9C48C" style={{ letterSpacing: 5 }}>{show[0]}</T>
           <T bold caps size={34} style={{ textAlign: 'center' }}>{show[1]}</T>
-          {m.kind === 'boss' && <T color={C.soft} style={{ textAlign: 'center' }}>You keep its trophy. It can be used to order the next heavy suit.</T>}
+          {m.kind === 'boss' && <T color={C.soft} style={{ textAlign: 'center' }}>You keep its trophy.</T>}
           {m.kind === 'level' && <T color={C.soft}>+3 health and one skill point</T>}
-          {m.kind === 'end' && END.map((line) => <T key={line} size={15} style={{ textAlign: 'center', marginTop: 4 }}>{line}</T>)}
+          {m.kind === 'ocean' && CONQUERED[m.n].map((line) => <T key={line} size={15} style={{ textAlign: 'center', marginTop: 4 }}>{line}</T>)}
+          {m.kind === 'ocean' && OCEANS[m.n + 1] && <T bold color={C.gold}>The {OCEANS[m.n + 1].name} is open. Find it on the Map.</T>}
           <T bold color={C.soft} style={{ marginTop: 14 }}>Tap to continue</T>
         </Animated.View>
       </Pressable>

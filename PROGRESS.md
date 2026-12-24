@@ -58,7 +58,21 @@ Safe point before it: git tag `backup-before-landscape`.
 - **Start of a dive:** `GoingDown` covers the screen from the press until the dive clock runs, so the sea never stands still. The sound is prepared behind the opening screen (`prepareSound`), because that blocked the first dive for up to a second. The wait for calm frames must accept 30 per second (battery saving).
 - **Ranks** (tab on Quests, `data/rivals.ts`): invented harbor divers sorted by deepest dive. Not real players.
 
+## Four oceans, submarines, currents, storms, treasure maps, the Hunter (user asked on 2026-12-24)
+Safe point before it: git tag `backup-before-oceans`. This section replaces older notes about depths, lamps and zone counts.
+- **Oceans** (`OCEANS` in `data/zones.ts`): Storm Coast 1,000 m (zones 0-5), Frozen Sea 1,600 m (6-8), Burning Deep 2,600 m (9-11), Black Ocean 4,000 m (12-14). Beating the last boss of one conquers it and opens the next. Each has its own surface at 0 m, so `sail(ocean)` must run before `yAtDepth` and friends; tests too.
+- **Difficulty:** simulated players need about 33 dives for the first ocean, then 23, 26 and 32 longer and harder ones. Suits 7, 8 and 9 belong to oceans 2, 3 and 4; prices and loot rise with them (`tests/balance.test.ts`).
+- **Old saves** (`fromStored`): coins, gear, trophies and quests stay. Lamps moved to 350, 500 and 700 m, because the first ocean now ends at 1,000 m, and the record depth is moved in the same proportion.
+- **Submarine:** one in each ocean (`sub` zone), two locked doors, keys always in reach (tested), one rare thing the first time.
+- **Currents:** lanes that carry the diver, and some that push away from good loot. Always slow enough to swim out sideways.
+- **Storm days:** about one day in four by date, after 5 dives. Darker, more creatures, loot is paid once extra on coming home.
+- **Treasure maps:** four torn pieces make an X at a depth the suit can take. It stays until it is dug up.
+- **The Hunter** (`game/hunter.ts`): deep water only. Warns first, cannot be hurt, loses a diver who stops beside a rock or enters a cave, always leaves, and one visit never kills a healthy diver.
+- **Map page:** ocean tabs, one row per zone, everything about the picked zone on the right with its Dive button.
+- Colors used by `glow()` must be in the `lights` list in `art/ocean.ts`; a missing one stops the drawing.
+
 ## Not checked
+- The four oceans, the Hunter and the treasure maps were only played by test programs, not by a person or on a real iPhone.
 - Never tried on a real phone or by ear: sounds and music were only checked for errors.
 - The balance numbers come from simulated players, not from people.
 

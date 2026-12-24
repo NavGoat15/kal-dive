@@ -65,6 +65,7 @@ const SFX = {
   hurt: (t: number) => { tone(t, 150, 48, 0.4, 0.55, 'sawtooth'); noise(t, 0.2, 700, 0.4); },
   kill: (t: number) => { tone(t, 220, 60, 0.4, 0.3); for (let i = 0; i < 6; i++) tone(t + 0.05 + i * 0.05, 400 + i * 130, 700 + i * 150, 0.09, 0.04); },
   boss: (t: number) => { tone(t, 58, 36, 2.2, 0.55, 'sawtooth'); tone(t + 0.1, 87, 52, 2, 0.25, 'sawtooth'); noise(t, 1.4, 180, 0.7); },
+  hunter: (t: number) => { tone(t, 44, 30, 3.2, 0.7, 'sawtooth'); tone(t + 0.4, 130, 62, 2.4, 0.22); tone(t + 1.5, 118, 55, 2.2, 0.2); noise(t, 2.4, 140, 0.8); },
   win: (t: number) => [294, 440, 587, 880].forEach((f, i) => { tone(t + i * 0.12, f, f, 0.9, 0.09, 'triangle'); tone(t + i * 0.12, f / 2, f / 2, 0.9, 0.06); }),
   alarm: (t: number) => { tone(t, 620, 610, 0.14, 0.12, 'square'); tone(t + 0.22, 620, 610, 0.14, 0.12, 'square'); },
   bubble: (t: number) => { tone(t, 260, 620, 0.12, 0.08); tone(t + 0.1, 320, 760, 0.12, 0.06); },

@@ -99,6 +99,17 @@ export function solid(c: SkCanvas, svg: string, color: string, depth: number, o:
   c.restore();
 }
 
+/** Draws something in the shades of another color. `strong` = how much of the old color goes, `bright` = how light it gets. */
+export function tint(c: SkCanvas, hex: string, draw: () => void, strong = 0.85, bright = 1.7) {
+  const n = parseInt(hex.slice(1), 16), gray = [0.3 * bright * strong, 0.59 * bright * strong, 0.11 * bright * strong];
+  const row = (i: number) => { const k = ((n >> (16 - i * 8)) & 255) / 255, r = gray.map((g) => g * k); r[i] += 1 - strong; return [...r, 0, 0]; };
+  const p = Skia.Paint();
+  p.setColorFilter(Skia.ColorFilter.MakeMatrix([...row(0), ...row(1), ...row(2), 0, 0, 0, 1, 0]));
+  c.saveLayer(p);
+  draw();
+  c.restore();
+}
+
 /** Scratches, rust or dirt: short random strokes that are always the same for the same seed. */
 export function wear(c: SkCanvas, [x, y, w, h]: readonly [number, number, number, number], n: number, color: string, seed = 1, alpha = 0.5, size = 1) {
   let r = seed * 7919;

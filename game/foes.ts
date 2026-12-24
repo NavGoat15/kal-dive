@@ -1,7 +1,8 @@
 // How creatures move and fight. Works on the same Dive as game/dive.ts.
 import { GEAR } from '../data/gear.ts';
 import { FOE, foeHealth, WEAPONS, ZONE_DAMAGE, type FoeKind } from '../data/foes.ts';
-import { BASE_SPEED, ZONE_INCOME } from '../data/tuning.ts';
+import { BASE_SPEED, STORM_DAMAGE, ZONE_INCOME } from '../data/tuning.ts';
+import { ZONES } from '../data/zones.ts';
 import { DIVER_R, ledgeGap, rollLoot, type Dive, type Rng } from './dive.ts';
 
 export interface Foe {
@@ -17,13 +18,13 @@ export function newFoe(kind: string, x: number, y: number, rng: Rng): Foe {
 }
 
 /** How fast a diver with matching gear swims in this zone. Creatures are measured against it. */
-const pace = (zone: number) => (BASE_SPEED * GEAR.fins.values[zone + 1]) / 100;
+export const pace = (zone: number) => (BASE_SPEED * GEAR.fins.values[ZONES[zone].suit]) / 100;
 const go = (f: Foe, state: Foe['state']) => { f.state = state; f.t = 0; };
 
 export function hurtDiver(d: Dive, amount: number, sting: boolean, fromX: number, fromY: number) {
   if (d.t < d.safeUntil || d.over) return;
   const guard = (d.stats.guard / 100) * (sting ? 1 : 0.5);
-  d.hp = Math.max(0, d.hp - amount * (1 - guard));
+  d.hp = Math.max(0, d.hp - amount * (d.storm ? STORM_DAMAGE : 1) * (1 - guard));
   d.safeUntil = d.t + 1.1;
   d.hurtAt = d.t;
   d.tally.hurt = (d.tally.hurt ?? 0) + 1;

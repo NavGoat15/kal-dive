@@ -4,10 +4,17 @@ import { LOOT_BY_ID } from '../data/loot.ts';
 import type { Look } from '../data/looks.ts';
 import type { Skill } from '../data/quests.ts';
 import { REEL_PRICE, supplyPrice, type Supply } from '../data/supplies.ts';
+import { MAP_PIECES } from '../data/tuning.ts';
+import { isFirst, OCEANS, ZONES } from '../data/zones.ts';
 import { bagValue, type Dive } from './dive.ts';
 import type { Tutor } from './tutor.ts';
 
 export interface Spare extends GearPiece { fresh?: boolean } // fresh = from a chest, not looked at yet
+
+/** What the player has done in one ocean. `startFrom` 0 = the surface. */
+export interface Sea { deepest: number; checkpoints: number[]; startFrom: number }
+/** An X on the map. `side` = left or right of the rope. */
+export interface Spot { ocean: number; depth: number; side: 1 | -1 }
 
 export interface Save {
   look: Look | null; // null until the player has made a diver
@@ -15,11 +22,11 @@ export interface Save {
   gear: GearLevels;
   stash: Record<string, number>; // loot at home, waiting to be sold
   spares: Spare[]; // gear at home that is not worn. Nothing leaves this list unless the player wears or sells it
-  checkpoints: number[];
-  startFrom: number; // 0 = surface
+  ocean: number; seas: Sea[]; // where the boat is, and one entry for each ocean
+  pieces: number; spot: Spot | null; // torn pieces of a treasure map, and the X once it is complete
   found: string[];
   dives: number;
-  deepest: number;
+  deepest: number; // in any ocean
   bestDive: number;
   totalCoins: number;
   vibration: boolean;
@@ -36,7 +43,6 @@ export interface Save {
   daily: { day: string; ids: string[]; base: Record<string, number>; got: string[] } | null;
   listings: { id: string; percent: number }[]; news: { id: string; coins: number }[]; // for sale, and sold during the last dive
   dealDay: string; // the last day the daily deal was bought
-  ended: boolean; // the last page of the story was shown
   tutor: Tutor; // how far the tutorial is
 }
 
@@ -44,10 +50,10 @@ export const NEW_SAVE: Save = {
   look: null,
   coins: 0,
   gear: { suit: 1, breathing: 0, mask: 0, fins: 0, light: 0, weapon: 0, buoyancy: 0, bag: 0, gloves: 0, computer: 0 },
-  stash: {}, spares: [], checkpoints: [], startFrom: 0, found: [],
+  stash: {}, spares: [], ocean: 0, seas: OCEANS.map(() => ({ deepest: 0, checkpoints: [], startFrom: 0 })), pieces: 0, spot: null, found: [],
   dives: 0, deepest: 0, bestDive: 0, totalCoins: 0, vibration: true, showFps: false,
   sound: true, music: true, lefty: false, bigText: false, trophies: [], supplies: {}, kit: null, reel: false, tally: {}, xp: 0, skills: {}, claimed: [], daily: null,
-  listings: [], news: [], dealDay: '', ended: false, tutor: 'dive',
+  listings: [], news: [], dealDay: '', tutor: 'dive',
 };
 
 /** Fill in anything missing, so saves from older versions of the game keep working. */
@@ -59,13 +65,30 @@ export function fromCode(text: string): Save | null {
     return raw.look && raw.gear && Number.isFinite(raw.coins) ? fromStored(raw) : null;
   } catch { return null; }
 }
-export function fromStored(raw: Partial<Save>): Save {
+/** The first ocean used to be 2000 m deep. The places are the same, only their meters changed. */
+const oldMeters = (m: number) => (m <= 200 ? m : m <= 700 ? 200 + (m - 200) * 0.6 : 500 + ((m - 700) * 500) / 1300);
+const OLD_LAMPS: Record<number, number> = { 400: 350, 700: 500, 1200: 700 };
+const lampNow = (m: number) => OLD_LAMPS[m] ?? m;
+type OldSave = Partial<Save> & { checkpoints?: number[]; startFrom?: number };
+export function fromStored({ checkpoints = [], startFrom = 0, ...raw }: OldSave): Save {
+  const deepest = raw.seas ? raw.deepest ?? 0 : oldMeters(raw.deepest ?? 0);
+  const seas = NEW_SAVE.seas.map((sea, i) => raw.seas?.[i] ?? (i ? sea : { deepest, checkpoints: checkpoints.map(lampNow), startFrom: lampNow(startFrom) }));
   const gear = { ...NEW_SAVE.gear, ...raw.gear };
   // Before the dive shop, a better spare could only come from a chest and always had a red "!"
   const spares = (raw.spares ?? []).map((g) => (gear.alt ? g : { ...g, fresh: g.level > gear[g.slot] }));
   // Whoever has dived before already knows the game; Settings can start the tutorial again
-  return { ...NEW_SAVE, tutor: raw.dives ? 'done' : 'dive', ...raw, gear: { ...gear, alt: gear.alt ?? {} }, spares };
+  return { ...NEW_SAVE, tutor: raw.dives ? 'done' : 'dive', ...raw, deepest, seas, gear: { ...gear, alt: gear.alt ?? {} }, spares };
 }
+
+export const conquered = (s: Save, ocean: number) => s.trophies.includes(OCEANS[ocean].last);
+/** Beating the ruler of one ocean opens the way to the next. */
+export const oceanOpen = (s: Save, ocean: number) => ocean === 0 || conquered(s, ocean - 1);
+/** The best suit the player owns is safe there. */
+export const zoneOpen = (s: Save, zone: number) => ZONES[zone].suit <= ownedGear(s).suit && oceanOpen(s, ZONES[zone].ocean);
+/** The deepest zone of all oceans the player can visit. */
+export const deepZone = (s: Save) => ZONES.reduce((best, _, z) => (zoneOpen(s, z) ? z : best), 0);
+/** Changes what is known about the ocean the boat is in. */
+export const atSea = (s: Save, part: Partial<Sea>): Save => ({ ...s, seas: s.seas.map((sea, i) => (i === s.ocean ? { ...sea, ...part } : sea)) });
 
 export const earn = (s: Save, n: number): Save => ({ ...s, coins: s.coins + n, totalCoins: s.totalCoins + n });
 
@@ -74,16 +97,29 @@ const plus = (a: Record<string, number>, b: Record<string, number>) => { const o
 /** Experience from one dive: loot, creatures, finds, bosses and new depth. */
 export function diveXp(s: Save, d: Dive): number {
   let xp = 0;
+  const sea = s.seas[d.ocean];
   for (const id of d.bag) xp += 2 * (LOOT_BY_ID[id].zone + 1);
   xp += (d.tally.kill ?? 0) * 5 * (Math.max(0, d.zone) + 1) + d.trophies.reduce((a, z) => a + 150 * (z + 1), 0);
   for (const id of d.newFinds) xp += 15 * (LOOT_BY_ID[id].zone + 1);
-  xp += 40 * (d.unlocked.length - s.checkpoints.length) + (d.tally.treasure ?? 0) * 40;
-  return xp + (d.maxDepth > s.deepest ? Math.round(Math.sqrt(d.maxDepth - s.deepest) * 6) : 0);
+  xp += 40 * (d.unlocked.length - sea.checkpoints.length) + (d.tally.treasure ?? 0) * 40 + (d.tally.escaped ?? 0) * 60;
+  return xp + (d.maxDepth > sea.deepest ? Math.round(Math.sqrt(d.maxDepth - sea.deepest) * 6) : 0);
 }
 
 /** A higher price is a smaller chance that somebody buys it while you dive. */
 export const saleChance = (percent: number) => 0.95 - ((percent - 100) / 50) * 0.7;
 export const listPrice = (id: string, percent: number) => Math.round((LOOT_BY_ID[id].value * percent) / 100);
+
+/** On a storm day everything that comes home is paid once more, right away. */
+export const stormPay = (d: Dive) => (d.storm ? bagValue(d.bag) : 0);
+
+/** Four pieces make a map: an X somewhere in the deepest water the diver can visit in this ocean. */
+function readMap(s: Save, pieces: number, ocean: number, rng: () => number): Pick<Save, 'pieces' | 'spot'> {
+  if (s.spot || pieces < MAP_PIECES) return { pieces, spot: s.spot };
+  let zone = OCEANS[ocean].first;
+  while (zone < OCEANS[ocean].last && zoneOpen(s, zone + 1)) zone++;
+  const { from, to } = ZONES[zone], low = isFirst(zone) ? 0.4 : 0.15; // never right at the surface
+  return { pieces: 0, spot: { ocean, depth: Math.max(4, Math.round(from + (to - from) * (low + rng() * (0.85 - low)))), side: rng() < 0.5 ? -1 : 1 } };
+}
 
 export function finishDive(s: Save, d: Dive, rng: () => number = Math.random): Save {
   const stash = { ...s.stash };
@@ -97,11 +133,13 @@ export function finishDive(s: Save, d: Dive, rng: () => number = Math.random): S
   const tally = plus(s.tally, did);
   tally.sold = (tally.sold ?? 0) + news.length;
   const supplies = d.kit ? { ...s.supplies, [d.kit]: Math.max(0, (s.supplies[d.kit] ?? 0) - d.kitUsed) } : s.supplies;
+  const seas = s.seas.map((sea, i) => (i === d.ocean ? { ...sea, deepest: Math.max(sea.deepest, d.maxDepth), checkpoints: [...d.unlocked].sort((a, b) => a - b) } : sea));
+  const map = d.dug ? { pieces: 0, spot: null } : readMap(s, s.pieces + d.pieces, d.ocean, rng);
   return {
-    ...earn(s, d.coins + news.reduce((a, n) => a + n.coins, 0)), stash, spares: [...s.spares, ...d.gearFound.map((g) => ({ ...g, fresh: true }))],
-    checkpoints: [...d.unlocked].sort((a, b) => a - b), found: [...d.found], dives: s.dives + 1, listings: s.listings.filter((_, i) => !sold[i]), news, tally, supplies,
+    ...earn(s, d.coins + stormPay(d) + news.reduce((a, n) => a + n.coins, 0)), ...map, seas, stash, spares: [...s.spares, ...d.gearFound.map((g) => ({ ...g, fresh: true }))],
+    found: [...d.found], dives: s.dives + 1, listings: s.listings.filter((_, i) => !sold[i]), news, tally, supplies,
     kit: d.kit && !supplies[d.kit] ? null : s.kit, trophies: [...new Set([...s.trophies, ...d.trophies])], xp: s.xp + diveXp(s, d),
-    deepest: Math.max(s.deepest, d.maxDepth), bestDive: Math.max(s.bestDive, bagValue(d.bag) + d.coins),
+    deepest: Math.max(s.deepest, d.maxDepth), bestDive: Math.max(s.bestDive, bagValue(d.bag) + d.coins + stormPay(d)),
   };
 }
 
@@ -119,7 +157,6 @@ function takeOne(s: Save, id: string): Save {
 export const list = (s: Save, id: string, percent: number): Save => (s.listings.length < 3 && s.stash[id] > 0 ? { ...takeOne(s, id), listings: [...s.listings, { id, percent }] } : s);
 export const unlist = (s: Save, i: number): Save => { const l = s.listings[i]; return l ? { ...s, listings: s.listings.filter((_, k) => k !== i), stash: { ...s.stash, [l.id]: (s.stash[l.id] ?? 0) + 1 } } : s; };
 
-const deepZone = (s: Save) => ownedGear(s).suit - 1;
 export const kitPrice = (s: Save, id: Supply) => supplyPrice(id, deepZone(s));
 export const buyKit = (s: Save, id: Supply): Save => (s.coins >= kitPrice(s, id) ? { ...s, coins: s.coins - kitPrice(s, id), supplies: { ...s.supplies, [id]: (s.supplies[id] ?? 0) + 1 }, kit: s.kit ?? id } : s);
 export const buyReel = (s: Save): Save => (!s.reel && s.coins >= REEL_PRICE ? { ...s, coins: s.coins - REEL_PRICE, reel: true } : s);

@@ -10,7 +10,7 @@ import { SKILL_MAX, SKILLS, type Skill } from '../data/quests';
 import { SUPPLIES, type Supply } from '../data/supplies';
 import { ZONES } from '../data/zones';
 import { claimCollection, collectionCoins, collectionMark, collectionReady, learn, levelOf, pointsLeft, tintsOpen, zoneFound, zoneLoot } from '../game/quests';
-import { equip, hasFresh, seen, toEquip, type Save } from '../game/save';
+import { equip, hasFresh, oceanOpen, seen, toEquip, type Save } from '../game/save';
 import { Animated2D, Button, C, Card, Coins, FoeIcon, GearIcon, HALF, ItemIcon, Mark, Meter, Sheet, sharpness, SupplyIcon, T, Tabs, TWO, useDiver } from './kit';
 import { useScreen } from './screen';
 import { sfx } from './sound';
@@ -59,6 +59,7 @@ function Finds({ save, setSave }: Props) {
     <ScrollView contentContainerStyle={TWO}>
       {ZONES.map((z, i) => {
         const items = zoneLoot(i), n = zoneFound(save, i);
+        if (!oceanOpen(save, z.ocean)) return null;
         return (
           <Card key={z.name} style={[{ gap: 9 }, HALF, collectionReady(save, i) && { borderColor: C.main }]}>
             <View style={s.line}><T bold size={17}>{z.name}</T><T bold color={n === items.length ? C.good : C.soft}>{n} of {items.length}</T></View>
@@ -67,7 +68,7 @@ function Finds({ save, setSave }: Props) {
             </View>
             <View style={s.grid}>{FOES.filter((f) => f.zone === i).map((f) => { const won = (save.tally[`kill:${f.id}`] ?? 0) > 0; return <View key={f.id} accessibilityLabel={won ? f.name : 'Unknown creature'} style={s.find}><FoeIcon id={f.id} size={44} dark={!won} /></View>; })}</View>
             {collectionReady(save, i) ? <Button kind="main" title={`Take ${collectionCoins(i).toLocaleString('en-US')} coins`} onPress={() => { sfx('win'); setSave(claimCollection(save, i)); }} />
-              : !save.claimed.includes(`c${i}`) && <View style={s.line}><T size={13.5} color={C.soft}>Find all nine things</T><Coins n={collectionCoins(i)} size={14} /></View>}
+              : !save.claimed.includes(`c${i}`) && <View style={s.line}><T size={13.5} color={C.soft}>Find all of them</T><Coins n={collectionCoins(i)} size={14} /></View>}
           </Card>
         );
       })}

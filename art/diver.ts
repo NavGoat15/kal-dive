@@ -6,7 +6,7 @@ import type { GearLevels, GearPiece, Slot } from '../data/gear';
 import { HAIR_COLORS, SKINS, type Look } from '../data/looks';
 import { drawBackHair, drawFace } from './face';
 import { BONE, fill, grad, line, radial, rect, round, shape, soft, solid, stain, STEEL, wear } from './pen.ts';
-import { DEEP, DEEP_AT, METAL, suitChest, suitShoulder } from './deepgear.ts';
+import { DEEP, DEEP_AT, METAL, suitChest, swapped, suitShoulder } from './deepgear.ts';
 import { Atlas, put, vivid, type Box, type Ctx, type Sprite } from './sprites';
 
 const RUBBER = '#1C262B', LEATHER = '#4A3324', BRASS = '#8A6B36', CLOTH = '#5F6766', GUN = '#4D5A60';
@@ -49,6 +49,9 @@ const SUITS = [ // `plate` = the armor strapped over it
   { base: '#231F2C', light: '#7A6C94', dark: '#0B0910', plate: METAL[1].main }, // drysuit
   { base: '#3A3426', light: '#A9966A', dark: '#14110A', plate: METAL[2].main }, // atmospheric suit
   { base: '#1E1416', light: '#8E4A3E', dark: '#090506', plate: METAL[3].main }, // Leviathan exosuit
+  { base: '#2A4654', light: '#A9D8E8', dark: '#0C1A22', plate: METAL[4].main }, // Icebreaker armor
+  { base: '#2A1A14', light: '#C0703A', dark: '#0A0504', plate: METAL[5].main }, // Magma shell
+  { base: '#1E1830', light: '#8E74C8', dark: '#08060F', plate: METAL[6].main }, // armor of the drowned king
 ];
 const suitOf = (lv: number, tint = 0) => { const s = SUITS[lv - 1], t = TINTS[tint]; return t ? { ...s, base: t[0], light: t[1], dark: t[2] } : s; };
 
@@ -387,7 +390,7 @@ export const drawIconHead = (c: SkCanvas, look: Look) => head(c, { mask: 2, brea
 
 /** Air on the back, not just a snorkel. */
 /** Level 6 masks and the iron helmet cover the whole head. */
-const helmet = (gear: GearLevels) => gear.mask === 6 || (gear.mask === 4 && !!gear.alt?.mask);
+const helmet = (gear: GearLevels) => gear.mask === 6 || gear.mask > 7 || (gear.mask === 4 && !!gear.alt?.mask);
 const hasTank = (gear: GearLevels) => gear.breathing > 1 || (gear.breathing === 1 && !!gear.alt?.breathing);
 const holdsTorch = (gear: GearLevels) => gear.light > 1 && !gear.alt?.light;
 
@@ -614,7 +617,7 @@ const SECOND_AT: Record<Exclude<Slot, 'suit'>, [number, number, number][]> = {
 export function drawGearIcon(c: SkCanvas, { slot, level, alt }: GearPiece, locked: boolean) {
   const lv = level;
   const { draw, at: where } = ICONS[slot];
-  const [x, y, s] = slot !== 'suit' && lv > 2 ? DEEP_AT[slot][alt ? 1 : 0] : slot !== 'suit' && alt ? SECOND_AT[slot][lv - 1] : where[Math.min(lv, 2) - 1];
+  const [x, y, s] = slot !== 'suit' && lv > 2 ? DEEP_AT[slot][!!alt !== swapped(slot, lv) ? 1 : 0] : slot !== 'suit' && alt ? SECOND_AT[slot][lv - 1] : where[Math.min(lv, 2) - 1];
   if (locked) {
     const p = Skia.Paint();
     p.setColorFilter(Skia.ColorFilter.MakeBlend(Skia.Color('#05090C'), BlendMode.SrcIn));

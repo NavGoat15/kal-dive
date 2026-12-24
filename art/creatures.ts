@@ -2,8 +2,9 @@
 // with a closed and an attacking face. While playing, the picture is bent in slices, so bodies and arms swim.
 import type { SkCanvas } from '@shopify/react-native-skia';
 import type { Foe } from '../game/foes.ts';
-import { FOE } from '../data/foes.ts';
-import { fill, grad, line, radial, rect, shape, soft, solid, stain, wear } from './pen.ts';
+import { FOE, FRIENDS } from '../data/foes.ts';
+import { ZONES } from '../data/zones.ts';
+import { fill, grad, line, radial, rect, shape, soft, solid, stain, tint, wear } from './pen.ts';
 import type { Atlas, Box, Ctx, Sprite } from './sprites';
 
 type Draw = (c: SkCanvas, open: boolean) => void;
@@ -175,6 +176,66 @@ const ART: Record<string, Art> = {
     else { c.drawPath(shape('M88 -1 C70 8 50 10 32 8'), line('#07060A', 3)); teeth(c, 85, 0, 42, 8, 8, 1, 10, '#E8DEC4'); teeth(c, 42, 8, 82, 5, 7, 2, -9, '#E8DEC4'); }
     eye(c, 42, -17, 4, '#FFA04A');
   } },
+  // ---------- The Frozen Sea ----------
+  icecrab: { box: [-62, -50, 124, 88], scale: 0.95, draw: crab('#5E8CA0', '#F0FCFF', false) },
+  wolfeel: { box: [-134, -34, 210, 56], scale: 0.78, bend: { along: 'x', from: 20, to: -130, by: 20, speed: 3 }, draw: eel({ hex: '#5A6C78', light: '#E4F4FA', belly: '#9AAAB0', spots: '#1C2830', eye: '#BFEFFF', fin: '#3A4C58' }) },
+  sleeper: { box: [-102, -66, 184, 126], scale: 0.92, bend: { along: 'x', from: 0, to: -96, by: 14, speed: 3.2 }, lights: [[47, -9.6, 7, '#CFF4FF']], draw: (c, o) => { shark({ hex: '#66787E', belly: '#B9C4C4', light: '#F0FAFC', fat: 1.2, eye: '#E8F8FF' })(c, o); c.drawPath(shape('M10 -26 L16 -12 L8 -4 M-22 -22 L-14 -8 M-40 -14 L-32 0'), line('#DFF6FF', 1.8, 0.7)); } },
+  glasssquid: { box: [-102, -40, 230, 80], scale: 0.62, bend: { along: 'x', from: 0, to: 120, by: 9, speed: 4.4 }, lights: [[9, -8, 16, '#9FE0F8'], [-50, 0, 40, '#5EB0D8']], draw: squid('#5E9CB8', '#F0FCFF', '#F0F8D0', '#2A5E7A') },
+  paleeel: { box: [-134, -34, 210, 56], scale: 2.7, bend: { along: 'x', from: 10, to: -130, by: 24, speed: 2.4 }, lights: [[50, -9, 12, '#CFF4FF'], [-20, 0, 30, '#8FC9DC'], [-80, 0, 24, '#8FC9DC']], draw: (c, o) => { eel({ hex: '#A9BCC4', light: '#FFFFFF', belly: '#E0ECEE', spots: '#6E8A98', eye: '#FF9A9A', fin: '#6E9CB0' })(c, o); c.drawPath(shape('M36 -15 L28 7 M20 -13 L12 9 M-10 -11 L-16 8 M-40 -11 L-46 8'), line('#4E6A78', 1.4, 0.8)); } },
+  lancer: { box: [-102, -58, 266, 110], scale: 1.65, bend: { along: 'x', from: 0, to: -96, by: 15, speed: 3.4 }, lights: [[120, -8, 40, '#9FE0F8'], [47, -9, 9, '#CFF4FF']], draw: (c, o) => {
+    const horn = 'M66 -10 L160 -16 L68 -1 Z'; shark({ hex: '#4E6876', belly: '#C9D8DC', light: '#F0FCFF', fat: 1.12, eye: '#BFF4FF', scars: 0 })(c, o);
+    solid(c, horn, '#D8CFB8', 4, { light: '#FFFFFF', lit: 1, inside: () => { for (let i = 0; i < 13; i++) c.drawPath(shape(`M${70 + i * 7} -18 L${64 + i * 7} 2`), line('#7F745C', 1.4)); } });
+    for (let i = 0; i < 5; i++) solid(c, `M${20 - i * 15} ${-24 + i * 2} L${10 - i * 15} ${-44 + i * 4} L${6 - i * 15} ${-21 + i * 2} Z`, '#9FD8EC', 3, { light: '#FFFFFF', lit: 1 });
+  } },
+  whitewhale: { box: [-150, -60, 300, 116], scale: 2.25, bend: { along: 'x', from: 0, to: -146, by: 18, speed: 1.6 }, lights: [[98, -6, 9, '#FF8A7A'], [20, 0, 70, '#8FB4C8']], draw: (c, open) => {
+    solid(c, 'M44 26 C32 46 10 54 -4 52 C8 40 12 32 14 22 Z', '#A9B4B4', 6, { light: '#FFFFFF' });
+    solid(c, open ? 'M146 -22 C130 -34 92 -40 40 -38 C-20 -36 -80 -18 -116 -4 L-148 -26 C-142 -8 -140 2 -146 20 L-114 6 C-70 24 -10 36 40 38 C80 42 116 42 138 36 L74 10 Z' : 'M146 2 C146 -26 104 -40 40 -38 C-20 -36 -80 -18 -116 -4 L-148 -26 C-142 -8 -140 2 -146 20 L-114 6 C-70 24 -10 36 40 36 C94 36 136 28 146 2 Z', '#BCC6C4', 18, { light: '#FFFFFF', lit: 0.9, inside: () => {
+      c.drawPath(shape('M150 14 C90 22 20 22 -60 14 V50 H150 Z'), soft('#7F8E92', 5, 0.6)); wear(c, [-120, -38, 260, 76], 120, '#5E6E74', 5, 0.35, 2.2);
+      c.drawPath(shape('M100 -34 L84 -4 M90 -36 L72 -8 M30 -36 L4 6 M20 -36 L-8 2 M-40 -28 L-58 6 M-50 -26 L-70 4'), line('#8E5A58', 2.4, 0.8));
+    } });
+    if (open) { c.drawPath(shape('M144 -20 L74 10 L136 34 C116 18 118 -4 144 -20 Z'), fill('#3A1014')); teeth(c, 142, -20, 80, 7, 9, 2, 10, '#FFF8E8'); teeth(c, 82, 14, 134, 33, 8, 3, -10, '#FFF8E8'); } else { c.drawPath(shape('M145 8 C120 18 96 18 74 12'), line('#3A4448', 3)); teeth(c, 140, 10, 84, 14, 9, 0, 6, '#FFF8E8'); }
+    for (const [x, a] of [[10, -24], [-26, -40], [44, -14]]) { c.save(); c.translate(x, -32); c.rotate(a, 0, 0); c.drawPath(shape('M0 6 V-24'), line('#1C1612', 4)); c.drawPath(shape('M0 6 V-24'), line('#7A5A3E', 2.2)); c.restore(); } // old harpoons
+    eye(c, 98, -6, 3.2, '#D04A3A');
+  } },
+  // ---------- The Black Ocean and the Burning Deep: own shapes ----------
+  lavaeel: { box: [-134, -34, 210, 56], scale: 0.84, bend: { along: 'x', from: 20, to: -130, by: 20, speed: 3.4 }, lights: [[50, -9, 8, '#FFB04A'], [0, 0, 22, '#E0502A'], [-40, 0, 20, '#E0502A'], [-80, 0, 16, '#E0502A']], draw: (c, o) => { eel({ hex: '#2A1E1E', light: '#E0A080', belly: '#4A2420', eye: '#FFC04A', fin: '#5A2018' })(c, o); c.drawPath(shape('M20 -10 L8 -2 L14 8 M8 -2 L-14 2 L-8 9 M-14 2 L-30 -7 M-30 4 L-50 -3 L-46 7 M-50 -3 L-74 2 M-86 -3 L-106 1'), line('#FF7A2A', 1.8)); } },
+  magmashark: { box: [-102, -64, 184, 122], scale: 1, bend: { along: 'x', from: 0, to: -96, by: 15, speed: 4.4 }, lights: [[47, -9, 8, '#FFC04A'], [0, 0, 30, '#E0502A'], [-40, 0, 24, '#E0502A']], draw: (c, o) => { shark({ hex: '#2E2222', belly: '#5A2A1E', light: '#E0A890', fat: 1.16, eye: '#FFC04A' })(c, o); c.drawPath(shape('M24 -24 L14 -10 L22 2 M14 -10 L-8 -4 L-2 12 M-8 -4 L-26 -14 M-26 4 L-46 -2 L-42 8 M-46 -2 L-66 -4'), line('#FF7A2A', 2.2)); } },
+  forgecrab: { box: [-62, -56, 124, 94], scale: 2.9, lights: [[0, -2, 30, '#FF6A2A'], [-9, -21, 7, '#FFD04A'], [10, -21, 7, '#FFD04A']], draw: (c, o) => {
+    c.drawPath(shape('M-12 -14 C-16 -30 -8 -36 -12 -50 M10 -14 C6 -30 14 -36 8 -52'), soft('#C9B4A8', 3, 0.5, 5)); crab('#3A2C2A', '#FFB08A', true)(c, o);
+    c.drawPath(shape('M-20 -2 L-8 4 L-12 14 M-8 4 L6 -4 L18 6 M6 -4 L4 -16 M-22 8 L-14 12'), line('#FF7A2A', 2.2)); c.drawOval(rect(-9, -4, 18, 11), fill('#1A0806')); c.drawOval(rect(-7, -2.6, 14, 8), radial(0, 1.4, 8, ['#FFF0B0', '#FF7A2A']));
+  } },
+  calderaworm: { box: [-150, -52, 236, 104], scale: 2.4, bend: { along: 'x', from: 10, to: -146, by: 28, speed: 1.9 }, lights: [[54, 0, 34, '#FF6A2A'], [-10, 0, 18, '#E0502A'], [-50, 0, 16, '#E0502A'], [-90, 0, 12, '#E0502A']], draw: (c, open) => {
+    const r = open ? 40 : 30; // a body of rings with a round mouth full of teeth
+    solid(c, `M62 ${-r} C40 ${-r - 6} 20 -34 0 -30 C-50 -26 -110 -14 -146 0 C-110 14 -50 26 0 30 C20 34 40 ${r + 6} 62 ${r} Z`, '#38262A', 14, { light: '#F0B090', lit: 0.75, inside: () => { for (let i = 0; i < 14; i++) { c.drawPath(shape(`M${46 - i * 14} -46 C${36 - i * 14} -14 ${36 - i * 14} 14 ${46 - i * 14} 46`), line('#0A0608', 4, 0.8)); c.drawPath(shape(`M${41 - i * 14} -12 C${39 - i * 14} -4 ${39 - i * 14} 4 ${41 - i * 14} 12`), line('#FF7A2A', 2, 0.9)); } } });
+    c.drawOval(rect(46, -r, 32, r * 2), fill('#0A0506')); c.drawOval(rect(48, -r + 2, 28, r * 2 - 4), radial(60, 0, r, ['#FFE08A', '#D0401A', '#3A0A08']));
+    for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, x = 62 + Math.cos(a) * 15, y = Math.sin(a) * (r - 1); c.drawPath(shape(`M${x + Math.sin(a) * 3} ${y - Math.cos(a) * 5} L${62 + Math.cos(a) * 4} ${Math.sin(a) * r * 0.45} L${x - Math.sin(a) * 3} ${y + Math.cos(a) * 5} Z`), fill('#EADFC6')); }
+    for (let i = 0; i < 6; i++) solid(c, `M${30 - i * 24} ${-30 + i * 3} L${14 - i * 24} ${-50 + i * 6} L${12 - i * 24} ${-27 + i * 3} Z`, '#5A3A34', 4, { light: '#FFC0A0', lit: 0.9 });
+  } },
+  graveshark: { box: [-102, -66, 184, 126], scale: 0.96, bend: { along: 'x', from: 0, to: -96, by: 16, speed: 4.2 }, lights: [[47, -9, 9, '#9FE0C0'], [-10, 0, 26, '#4E8A74']], draw: (c, o) => { shark({ hex: '#34423E', belly: '#6E7F74', light: '#C9E4D4', fat: 1.14, eye: '#9FF0C8' })(c, o); for (let i = 0; i < 7; i++) { const x = 14 - i * 9; c.drawPath(shape(`M${x} -8 C${x - 6} 0 ${x - 5} 8 ${x + 1} 15`), line('#0A100E', 5)); c.drawPath(shape(`M${x} -8 C${x - 6} 0 ${x - 5} 8 ${x + 1} 15`), line('#C9CDB8', 2.8)); } } },
+  throneguard: { box: [-62, -56, 124, 94], scale: 1.2, lights: [[-9, -21, 8, '#B07AFF'], [10, -21, 8, '#B07AFF'], [0, 3, 18, '#6A3AB0']], draw: (c, o) => { crab('#3E3658', '#D8C8F8', true)(c, o); c.drawPath(shape('M-16 4 H-4 L0 -5 L4 4 H16 M0 -5 V13'), line('#B07AFF', 1.8)); c.drawPath(shape('M-12 -18 L-14 -28 L-6 -23 L0 -32 L6 -23 L14 -28 L12 -18'), line('#0A0810', 4)); c.drawPath(shape('M-12 -18 L-14 -28 L-6 -23 L0 -32 L6 -23 L14 -28 L12 -18'), line('#C9A24A', 2.2)); } },
+  blindking: { box: [-102, -70, 194, 134], scale: 2.15, bend: { along: 'x', from: 0, to: -96, by: 16, speed: 3 }, lights: [[60, 6, 18, '#8A4AD0'], [0, -4, 26, '#5A2E9A'], [-44, -2, 20, '#5A2E9A']], draw: (c, o) => {
+    shark({ hex: '#1C1826', belly: '#3A3048', light: '#A98AE0', fat: 1.28, scars: 1 })(c, o); solid(c, 'M36 -20 C44 -26 60 -22 66 -12 L58 -4 L38 -4 Z', '#2A2438', 5, { light: '#C0A8F0', lit: 0.8 }); // skin grew over the eyes
+    c.drawPath(shape('M42 -10 L54 -14 M44 -6 L58 -10'), line('#0A0810', 2)); c.drawPath(shape('M30 -14 C10 -20 -20 -18 -60 -5 M28 2 C6 6 -20 4 -56 0'), line('#B07AFF', 1.6, 0.8));
+  } },
+  drownedking: { box: [-150, -78, 244, 134], scale: 2.55, bend: { along: 'x', from: 0, to: -146, by: 26, speed: 1.8 }, lights: [[40, -14, 16, '#D09AFF'], [16, -52, 26, '#E0B04A'], [-20, 0, 26, '#6A3AB0'], [-60, 0, 22, '#6A3AB0'], [-100, 0, 16, '#6A3AB0']], draw: (c, open) => {
+    for (let i = 0; i < 7; i++) { const svg = `M${-10 - i * 4} ${14 - i * 4} C${-50 - i * 6} ${34 - i * 10} ${-90 - i * 4} ${(i % 2 ? 26 : -10) + i * 2} ${-146 + (i % 3) * 14} ${36 - i * 12}`; c.drawPath(shape(svg), line('#07050C', 13 - i)); c.drawPath(shape(svg), line(i % 2 ? '#2A2240' : '#3E3260', 9.6 - i)); c.drawPath(shape(svg), line('#A98AE0', 0.9, 0.5)); } // his cloak is made of arms
+    solid(c, 'M20 -34 C-10 -40 -44 -26 -62 -4 C-44 18 -8 32 22 30 Z', '#2A2240', 13, { light: '#C9B4F0', lit: 0.7, inside: () => { c.drawPath(shape('M6 -40 C-4 -14 -4 12 8 34 M-16 -40 C-26 -14 -26 12 -14 34 M-36 -34 C-44 -12 -44 10 -34 28'), line('#07050C', 3)); wear(c, [-62, -40, 84, 74], 40, '#A98AE0', 5, 0.3, 2); } });
+    solid(c, open ? 'M12 -40 C34 -50 66 -42 76 -22 L74 -6 L56 -2 L74 26 C56 38 34 36 18 24 C2 10 0 -24 12 -40 Z' : 'M12 -40 C34 -50 66 -42 76 -22 L78 0 L72 14 C56 26 34 30 18 22 C2 8 0 -24 12 -40 Z', '#A39A82', 12, { light: '#FFF8E0', lit: 0.85, inside: () => { wear(c, [2, -48, 78, 82], 60, '#4A4232', 5, 0.45, 1.8); c.drawPath(shape('M20 -44 L30 -28 L24 -20 M62 -40 L56 -28'), line('#2A2418', 1.8)); } });
+    c.drawPath(shape('M28 -24 C34 -30 48 -28 50 -18 C48 -8 34 -6 29 -12 Z M58 -26 C66 -28 73 -22 72 -14 C68 -9 60 -10 57 -16 Z M56 -8 L62 -2 L54 0 Z'), fill('#0A0610')); for (const x of [40, 65]) { c.drawCircle(x, -18, 6, soft('#B07AFF', 3, 0.9)); c.drawCircle(x, -18, 2.6, fill('#F4E8FF')); }
+    if (open) { c.drawPath(shape('M72 -4 L46 2 L72 24 C58 14 58 6 72 -4 Z'), fill('#1A0A24')); teeth(c, 74, -5, 46, 2, 7, 2, 10, '#F0E4C8'); teeth(c, 46, 5, 72, 24, 7, 4, -9, '#F0E4C8'); } else { c.drawPath(shape('M77 4 C62 12 44 12 32 8'), line('#1A1208', 2.6)); teeth(c, 75, 4, 38, 9, 8, 0, 7, '#F0E4C8'); }
+    solid(c, 'M4 -36 L-4 -66 L14 -54 L22 -76 L34 -54 L50 -74 L54 -52 L74 -62 L70 -36 C50 -46 26 -46 4 -36 Z', '#A07C35', 6, { light: '#FFF0B8', lit: 1, inside: () => { c.drawPath(shape('M2 -42 C26 -52 52 -52 74 -42'), line('#4A3612', 2.4)); wear(c, [-4, -76, 80, 42], 30, '#4A3612', 3, 0.4, 1.4); } }); for (const [x, y] of [[16, -46], [36, -49], [56, -46]]) { c.drawCircle(x, y, 3.6, fill('#1A1006')); c.drawCircle(x, y, 2.6, fill('#A03AD0')); }
+  } },
+  // ---------- The Hunter. Its mouth is at (0, 0) ----------
+  hunter: { box: [-262, -74, 280, 142], scale: 3.3, bend: { along: 'x', from: -90, to: -262, by: 26, speed: 1.5 }, lights: [[-46, -26, 10, '#E8F4D8'], [-60, -31, 8, '#E8F4D8'], [-32, -20, 6, '#E8F4D8'], [-74, -33, 6, '#E8F4D8'], [-110, 6, 26, '#3E6A64'], [-160, 4, 20, '#3E6A64']], draw: (c, open) => {
+    for (let i = 0; i < 9; i++) solid(c, `M${-60 - i * 20} ${-36 + i * 2.6} L${-82 - i * 20} ${-66 + i * 4.6} L${-84 - i * 20} ${-31 + i * 2.6} Z`, '#141C20', 6, { light: '#7F9A9A', lit: 0.7 });
+    solid(c, 'M-104 26 C-116 48 -140 62 -160 66 C-150 50 -150 36 -146 20 Z', '#10171A', 7, { light: '#6E8888', lit: 0.6 });
+    solid(c, open ? 'M12 -34 C-10 -46 -50 -46 -86 -38 C-150 -30 -210 -14 -240 -4 L-258 -34 L-254 0 L-260 32 L-240 6 C-200 18 -150 32 -92 40 C-60 58 -14 62 8 48 L-52 8 Z' : 'M14 -6 C2 -32 -46 -46 -86 -38 C-150 -30 -210 -14 -240 -4 L-258 -34 L-254 0 L-260 32 L-240 6 C-200 18 -150 32 -92 36 C-50 42 -4 32 14 6 Z', '#161F23', 18, { light: '#8FAAA8', lit: 0.75, inside: () => {
+      c.drawPath(shape('M20 24 C-60 30 -160 24 -250 4 V70 H20 Z'), soft('#3A4646', 6, 0.6)); wear(c, [-250, -50, 270, 100], 130, '#8FAAA8', 7, 0.2, 2.6); c.drawPath(shape('M-88 -34 C-98 -10 -98 14 -88 38 M-98 -34 C-108 -10 -108 14 -98 36 M-108 -32 C-118 -10 -118 12 -108 34'), line('#05080A', 3.6)); c.drawPath(shape('M-20 -40 L-44 -8 M-66 -42 L-84 -16 M-150 -26 L-172 2 M-160 -24 L-184 0'), line('#A9B4AE', 2.2, 0.5));
+      for (let i = 0; i < 6; i++) c.drawCircle(-104 - i * 22, 6 - i * 0.6, 3, fill('#6FB0A4'));
+    } });
+    if (open) { c.drawPath(shape('M10 -32 L-52 8 L6 46 C-22 24 -22 -8 10 -32 Z'), fill('#2A080C')); teeth(c, 12, -33, -48, 6, 10, 5, 19, '#E4DCC4'); teeth(c, -48, 12, 7, 47, 9, 6, -18, '#E4DCC4'); } else { c.drawPath(shape('M13 2 C-14 16 -40 16 -66 8'), line('#05080A', 4)); teeth(c, 8, 4, -56, 10, 10, 2, 14, '#E4DCC4'); teeth(c, -54, 11, 4, 8, 9, 3, -12, '#E4DCC4'); }
+    for (const [x, y, r] of [[-46, -26, 3.6], [-60, -31, 2.8], [-32, -20, 2.2], [-74, -33, 2]]) { c.drawCircle(x, y, r * 1.6, fill('#04070A')); c.drawCircle(x, y, r, fill('#E8F4D8')); }
+  } },
   // ---------- Friends ----------
   turtle: { box: [-50, -34, 100, 66], scale: 0.95, draw: (c) => {
     solid(c, 'M22 4 C16 18 2 28 -12 30 C-6 20 -4 12 -2 6 Z M-24 4 L-42 14 L-36 0 Z M-4 -14 L-16 -32 L4 -20 Z', '#4A5A44', 5, { light: '#C9D8A9' }); solid(c, 'M24 -6 C32 -14 46 -12 47 -4 C47 3 34 6 24 4 Z', '#5E6E50', 5, { light: '#D8E6B8', lit: 0.8 });
@@ -191,6 +252,24 @@ const ART: Record<string, Art> = {
   } },
 };
 
+/** Creatures of the later oceans that share the build of one from the first ocean, in other colors. */
+const kin = (id: string, from: string, hex: string, glow: string, scale = 1, bright = 1.7, more?: Draw): void => {
+  const a = ART[from];
+  ART[id] = { ...a, scale: (a.scale ?? 1) * scale, lights: (a.lights ?? [[0, -4, 24, glow] as [number, number, number, string]]).map(([x, y, r]) => [x, y, r, glow]), draw: (c, open) => { tint(c, hex, () => a.draw(c, open), 0.9, bright); more?.(c, open); } };
+};
+kin('frostjelly', 'jelly', '#BFE4F4', '#BFE8F8', 1.25);
+kin('frostangler', 'angler', '#8FB8CC', '#CFF4FF', 1.05, 2.2);
+kin('cindercrab', 'crab', '#7A6A66', '#FF8A4A', 1.1, 1.7, (c) => c.drawPath(shape('M-16 0 L-4 5 L6 -3 L16 4 M-4 5 L-6 12'), line('#FF8A4A', 1.8)));
+kin('emberfish', 'lionfish', '#E07A3A', '#FF7A3A', 1.2, 2);
+kin('brimray', 'stingray', '#A8763A', '#E0A02A', 1.05, 1.9);
+kin('emberswarm', 'swarm', '#FF9A4A', '#FFA04A', 1.1, 1.6);
+kin('ashoctopus', 'octopus', '#8A7A78', '#FF8A4A', 1.12, 1.9, (c) => c.drawPath(shape('M-34 -38 L-20 -30 L-26 -18 M-20 -30 L-2 -40 L10 -32 M-2 -40 L0 -52 M-14 4 L0 10 L14 2'), line('#FF7A2A', 2)));
+kin('mourner', 'jelly', '#7A62B8', '#A08AE0', 1.6, 1.8);
+kin('undertaker', 'colossal', '#7F9A8E', '#9FE0C0', 1.05, 2, (c) => { c.drawPath(shape('M-60 -22 L-52 22 M-70 -18 L-64 18'), line('#C9CDB8', 3, 0.7)); });
+kin('voidgulper', 'gulper', '#7A5AB8', '#B07AFF', 1.05, 2.4);
+kin('falselight', 'angler', '#8A7A5E', '#C9A24A', 1.08, 1.8);
+kin('nameless', 'stalker', '#8A4AB0', '#D05AFF', 1.05, 2.4);
+
 /** One creature filling a box of `size`. */
 export function drawPortrait(c: SkCanvas, id: string, size: number) {
   const { box: [x, y, w, h], draw } = ART[id], k = (size * 0.94) / Math.max(w, h);
@@ -200,14 +279,17 @@ export function drawPortrait(c: SkCanvas, id: string, size: number) {
 }
 
 export interface FoeArt { art: Art; calm: Sprite; angry: Sprite; k: number }
-/** Draws both faces of every creature once. */
-export function bakeCreatures(atlas: Atlas, res: number): Record<string, FoeArt> {
-  return Object.fromEntries(Object.entries(ART).map(([id, art]) => {
+/** The creatures that live in an ocean, and the Hunter, who swims in all of them. */
+const livesIn = (ocean: number) => (id: string) => id === 'hunter' || (FOE[id] ? [FOE[id].zone] : FRIENDS.find((f) => f.id === id)!.zones).some((z) => ZONES[z].ocean === ocean);
+/** Draws both faces of every creature of an ocean once. */
+export function bakeCreatures(atlas: Atlas, res: number, ocean: number): Record<string, FoeArt> {
+  const here = livesIn(ocean);
+  return Object.fromEntries(Object.entries(ART).filter(([id]) => here(id)).map(([id, art]) => {
     const k = art.scale ?? 1, make = (open: boolean) => atlas.bake(`foe${id}${open}`, art.box, Math.min(res * k, res * 1.9), (c) => art.draw(c, open)), calm = make(false);
-    return [id, { art, calm, angry: FOE[id] && !['jelly', 'urchin', 'swarm', 'stingray'].includes(id) ? make(true) : calm, k }];
+    return [id, { art, calm, angry: (FOE[id] || id === 'hunter') && !['jelly', 'urchin', 'swarm', 'stingray', 'frostjelly', 'mourner', 'emberswarm', 'brimray'].includes(id) ? make(true) : calm, k }];
   }));
 }
-export const lightColors = [...new Set(Object.values(ART).flatMap((a) => a.lights ?? []).map((l) => l[3]))];
+export const lightColors = (ocean: number) => [...new Set(Object.entries(ART).filter(([id]) => livesIn(ocean)(id)).flatMap(([, a]) => a.lights ?? []).map((l) => l[3]))];
 
 const SLICES = 7;
 /** Puts the picture at (0, 0), bent like a body that swims. */

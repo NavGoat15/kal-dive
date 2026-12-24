@@ -13,79 +13,81 @@ export const RARITY = [
   { name: 'Epic', color: '#8E68B4' },
   { name: 'Legendary', color: '#C9973A' },
   { name: 'Mythic', color: '#B8403E' },
+  { name: 'Glacial', color: '#7CC4DC' },
+  { name: 'Volcanic', color: '#E0965A' },
+  { name: 'Abyssal', color: '#A98AE8' },
 ];
 
-export const MAX_GEAR_LEVEL = 6;
+export const MAX_GEAR_LEVEL = 9;
 export const SELL_BACK = 0.4;
 
 interface GearSlot {
   label: string;
-  names: string[]; // level 1..6
-  prices: number[]; // level 1..6
-  values: number[]; // index 0 = empty slot, then level 1..6
+  names: string[]; // level 1..9: six for the first ocean, then one for each ocean
+  prices: number[];
+  values: number[]; // index 0 = empty slot, then level 1..9
   unit: string;
 }
 
-const SHARED = [12, 65, 250, 940, 3450, 17600];
-const CHEAP = [8, 46, 175, 655, 2400, 12300];
+const SHARED = [12, 55, 170, 530, 1500, 5500, 44000, 160000, 550000];
+const CHEAP = [8, 38, 120, 370, 1050, 3900, 31000, 110000, 380000];
 
 export const GEAR: Record<Slot, GearSlot> = {
   suit: {
     label: 'Suit',
-    names: ['Old Gray Swimsuit', 'Shorty Wetsuit', '7mm Full Wetsuit', 'Drysuit', 'Atmospheric Diving Suit', 'Leviathan Exosuit'],
-    prices: [0, 100, 520, 1900, 6500, 29300],
-    values: [100, 100, 140, 200, 280, 400, 560], unit: '',
+    names: ['Old Gray Swimsuit', 'Shorty Wetsuit', '7mm Full Wetsuit', 'Drysuit', 'Atmospheric Diving Suit', 'Leviathan Exosuit', 'Icebreaker Armor', 'Magma Shell', 'Armor of the Drowned'],
+    prices: [0, 90, 350, 1100, 3200, 9000, 62000, 230000, 800000],
+    values: [100, 100, 140, 200, 280, 400, 560, 760, 1000, 1350], unit: '',
   },
   breathing: {
     label: 'Breathing',
-    names: ['Snorkel', 'Pony Bottle', 'Single Tank + Regulator', 'Twin Tanks', 'Trimix Tank Set', 'Closed-Circuit Rebreather'],
-    prices: [18, 98, 375, 1400, 5200, 26400],
-    values: [25, 35, 60, 100, 150, 210, 300], unit: ' s',
+    names: ['Snorkel', 'Pony Bottle', 'Single Tank + Regulator', 'Twin Tanks', 'Trimix Tank Set', 'Closed-Circuit Rebreather', 'Coldwater Twin Set', 'Furnace Lung', 'Endless Breath'],
+    prices: [18, 80, 250, 790, 2250, 8200, 65000, 240000, 820000],
+    values: [25, 35, 60, 100, 150, 210, 300, 400, 510, 650], unit: ' s',
   },
   mask: {
     label: 'Mask',
-    names: ['Foggy Goggles', 'Single-Lens Mask', 'Low-Volume Mask', 'Full-Face Mask', 'Heads-Up Display Mask', 'Abyss Vision Helmet'],
-    prices: CHEAP, values: [0, 10, 20, 35, 50, 75, 100], unit: '%',
+    names: ['Foggy Goggles', 'Single-Lens Mask', 'Low-Volume Mask', 'Full-Face Mask', 'Heads-Up Display Mask', 'Abyss Vision Helmet', 'Whiteout Mask', 'Smoke Visor', 'Helm of the Blind King'],
+    prices: CHEAP, values: [0, 10, 20, 35, 50, 75, 100, 130, 160, 200], unit: '%',
   },
   fins: {
     label: 'Fins',
-    names: ['Water Shoes', 'Snorkel Fins', 'Paddle Fins + Booties', 'Split Fins', 'Carbon Freediving Fins', 'Diver Propulsion Jets'],
-    prices: SHARED, values: [100, 115, 130, 150, 170, 195, 225], unit: '%',
+    names: ['Water Shoes', 'Snorkel Fins', 'Paddle Fins + Booties', 'Split Fins', 'Carbon Freediving Fins', 'Diver Propulsion Jets', 'Glacier Blades', 'Ember Jets', 'Fins of the Hunter'],
+    prices: SHARED, values: [100, 115, 130, 150, 170, 195, 225, 250, 265, 280], unit: '%',
   },
   light: {
     label: 'Light',
-    names: ['Glow Stick', 'Pocket Torch', 'Dive Light', 'Canister Light', 'Twin Video Lights', 'Artificial Sun'],
-    prices: SHARED, values: [0, 10, 20, 35, 50, 75, 100], unit: '%',
+    names: ['Glow Stick', 'Pocket Torch', 'Dive Light', 'Canister Light', 'Twin Video Lights', 'Artificial Sun', 'Aurora Lamp', 'Magma Lantern', 'Dead Star'],
+    prices: SHARED, values: [0, 10, 20, 35, 50, 75, 100, 130, 160, 190], unit: '%',
   },
   weapon: {
     label: 'Weapon',
-    names: ['Dive Knife', 'Pole Spear', 'Band Speargun', 'Pneumatic Speargun', 'Shock Lance', 'Leviathan Harpoon'],
-    prices: [15, 78, 300, 1100, 4100, 21100], values: [2, 8, 18, 40, 90, 200, 450], unit: '',
+    names: ['Dive Knife', 'Pole Spear', 'Band Speargun', 'Pneumatic Speargun', 'Shock Lance', 'Leviathan Harpoon', 'Ice Lance', 'Eruption Cannon', 'Kingslayer'],
+    prices: [15, 65, 200, 620, 1800, 6600, 53000, 190000, 670000], values: [2, 8, 18, 40, 90, 200, 450, 1000, 2200, 5000], unit: '',
   },
   buoyancy: {
     label: 'Buoyancy',
-    names: ['Weight Belt', 'Snorkel Vest', 'Jacket BCD', 'Back-Inflate BCD', 'Wing + Backplate', 'Auto-Balance Wing'],
-    prices: SHARED, values: [0, 10, 20, 30, 45, 60, 80], unit: '%',
+    names: ['Weight Belt', 'Snorkel Vest', 'Jacket BCD', 'Back-Inflate BCD', 'Wing + Backplate', 'Auto-Balance Wing', 'Iceberg Rig', 'Steam Wing', 'Void Anchor'],
+    prices: SHARED, values: [0, 10, 20, 30, 45, 60, 80, 100, 116, 132], unit: '%',
   },
   bag: {
     label: 'Bag',
-    names: ['Mesh Bag', 'Catch Bag', 'Lift Bag', 'Salvage Crate', 'Cargo Sled', 'Cargo Drone'],
-    prices: [10, 52, 200, 750, 2800, 14100], values: [4, 8, 12, 16, 20, 25, 30], unit: '',
+    names: ['Mesh Bag', 'Catch Bag', 'Lift Bag', 'Salvage Crate', 'Cargo Sled', 'Cargo Drone', 'Sled Chest', 'Basalt Coffer', 'Royal Treasury'],
+    prices: [10, 43, 135, 420, 1200, 4400, 36000, 130000, 450000], values: [4, 8, 12, 16, 20, 25, 30, 38, 44, 50], unit: '',
   },
   gloves: {
     label: 'Gloves',
-    names: ['Garden Gloves', 'Neoprene Gloves', 'Kevlar Gloves', 'Dry Gloves', 'Armored Gauntlets', 'Titan Claws'],
-    prices: CHEAP, values: [0, 10, 20, 35, 50, 65, 80], unit: '%',
+    names: ['Garden Gloves', 'Neoprene Gloves', 'Kevlar Gloves', 'Dry Gloves', 'Armored Gauntlets', 'Titan Claws', 'Frostbite Gauntlets', 'Forge Hands', 'Hands of the King'],
+    prices: CHEAP, values: [0, 10, 20, 35, 50, 65, 80, 89, 92, 95], unit: '%',
   },
   computer: {
     label: 'Computer',
-    names: ['Depth Gauge', 'Compass Console', 'Wrist Computer', 'Sonar Computer', 'Treasure Scanner', 'Abyss AI'],
-    prices: SHARED, values: [0, 1, 2, 3, 4, 5, 6], unit: '',
+    names: ['Depth Gauge', 'Compass Console', 'Wrist Computer', 'Sonar Computer', 'Treasure Scanner', 'Abyss AI', 'Polar Navigator', 'Seismic Console', 'Mind of the Deep'],
+    prices: SHARED, values: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], unit: '',
   },
 };
 
-export const SUIT_SAFE_DEPTH = [10, 10, 30, 70, 200, 700, 2000]; // meters, by suit level
-export const COMPUTER_INFO = ['Rough depth only', 'Exact depth', 'Arrow to the way home', 'Warns when to turn back', 'Shows nearby creatures', 'Shows nearby loot', 'Shows rare loot and bosses'];
+export const COMPUTER_INFO = ['Rough depth only', 'Exact depth', 'Arrow to the way home', 'Warns when to turn back', 'Shows nearby creatures', 'Shows nearby loot', 'Shows rare loot and bosses', 'Shows submarine wrecks', 'Shows where the Hunter is', 'Shows everything from twice as far'];
 
 // ---------- One box, one job ----------
 
@@ -121,18 +123,18 @@ export const JOB: Record<Slot, { stat: Stat; does: string; why: string }> = {
 
 /** The second item of each level: more of the box's job, but it costs a little of something else. */
 const SECOND: Record<Exclude<Slot, 'suit'>, { names: string[]; main: number[]; costs: Stat }> = {
-  breathing: { names: ['Dented Air Can', 'Twin Bail-Out Tanks', 'Old Navy Tank', 'Triple Steel Tanks', 'Saturation Rig', 'Leviathan Lung'], main: [42, 72, 120, 180, 250, 360], costs: 'speed' },
-  mask: { names: ['Brass Porthole', 'Caged Mask', 'Welder Mask', 'Iron Helmet', 'Hunter Visor', 'Eye of the Deep'], main: [13, 25, 43, 60, 90, 120], costs: 'air' },
-  fins: { names: ['Salvaged Fins', 'Long Blades', 'Shark Fins', 'Twin Blades', 'Razor Fins', 'Turbine Boots'], main: [123, 142, 165, 187, 215, 248], costs: 'air' },
-  light: { names: ['Signal Lantern', 'Chest Lamp', 'Shoulder Lamp', 'Ship Searchlight', 'Arc Lamp', 'Caged Star'], main: [13, 25, 43, 60, 90, 120], costs: 'speed' },
-  weapon: { names: ['Crowbar', 'Boarding Axe', 'Harpoon Rifle', 'Harpoon Cannon', 'Storm Glaive', 'Kraken Slayer'], main: [10, 23, 50, 112, 250, 560], costs: 'speed' },
-  buoyancy: { names: ['Cork Harness', 'Ballast Rig', 'Barrel Vest', 'Pressure Frame', 'Twin Air Wings', 'Abyss Thrusters'], main: [13, 25, 37, 55, 73, 96], costs: 'speed' },
-  bag: { names: ['Canvas Sack', 'Iron Basket', 'Net Drum', 'Smuggler Trunk', 'Winch Cage', 'Titan Vault'], main: [9, 14, 19, 24, 29, 36], costs: 'speed' },
-  gloves: { names: ['Chain Gloves', 'Riveted Gauntlets', 'Sharkskin Gloves', 'Plate Gauntlets', 'Knight Gauntlets', 'Leviathan Fists'], main: [13, 25, 42, 58, 74, 88], costs: 'lift' },
+  breathing: { names: ['Dented Air Can', 'Twin Bail-Out Tanks', 'Old Navy Tank', 'Triple Steel Tanks', 'Saturation Rig', 'Leviathan Lung', 'Iceberg Tanks', 'Bellows of the Forge', 'Breath of the Dead'], main: [42, 72, 120, 180, 250, 360, 470, 600, 770], costs: 'speed' },
+  mask: { names: ['Brass Porthole', 'Caged Mask', 'Welder Mask', 'Iron Helmet', 'Hunter Visor', 'Eye of the Deep', 'Frozen Visor', 'Mask of Embers', 'Thousand Eyes'], main: [13, 25, 43, 60, 90, 120, 150, 185, 230], costs: 'air' },
+  fins: { names: ['Salvaged Fins', 'Long Blades', 'Shark Fins', 'Twin Blades', 'Razor Fins', 'Turbine Boots', 'Narwhal Fins', 'Lava Runners', 'Leviathan Tail'], main: [123, 142, 165, 187, 215, 248, 262, 278, 295], costs: 'air' },
+  light: { names: ['Signal Lantern', 'Chest Lamp', 'Shoulder Lamp', 'Ship Searchlight', 'Arc Lamp', 'Caged Star', 'Polar Beacon', 'Heart of the Forge', 'The Pale Lantern'], main: [13, 25, 43, 60, 90, 120, 150, 180, 220], costs: 'speed' },
+  weapon: { names: ['Crowbar', 'Boarding Axe', 'Harpoon Rifle', 'Harpoon Cannon', 'Storm Glaive', 'Kraken Slayer', 'Glacier Splitter', 'Obsidian Greatblade', 'Godkiller'], main: [10, 23, 50, 112, 250, 560, 1250, 2750, 6200], costs: 'speed' },
+  buoyancy: { names: ['Cork Harness', 'Ballast Rig', 'Barrel Vest', 'Pressure Frame', 'Twin Air Wings', 'Abyss Thrusters', 'Whale Harness', 'Eruption Pack', 'Wings of the Abyss'], main: [13, 25, 37, 55, 73, 96, 112, 128, 145], costs: 'speed' },
+  bag: { names: ['Canvas Sack', 'Iron Basket', 'Net Drum', 'Smuggler Trunk', 'Winch Cage', 'Titan Vault', 'Whaler Chest', 'Iron Furnace', 'Tomb of Gold'], main: [9, 14, 19, 24, 29, 36, 42, 48, 55], costs: 'speed' },
+  gloves: { names: ['Chain Gloves', 'Riveted Gauntlets', 'Sharkskin Gloves', 'Plate Gauntlets', 'Knight Gauntlets', 'Leviathan Fists', 'Glacier Fists', 'Magma Gauntlets', 'Grip of the Abyss'], main: [13, 25, 42, 58, 74, 88, 91, 94, 97], costs: 'lift' },
   // Computers of one level show the same; they differ in a small bonus
-  computer: { names: ['Salvaged Dive Watch', 'Wrist Compass', 'Tide Clock', 'Sonar Bracer', 'Relic Finder', 'Oracle Core'], main: [1, 2, 3, 4, 5, 6], costs: 'air' },
+  computer: { names: ['Salvaged Dive Watch', 'Wrist Compass', 'Tide Clock', 'Sonar Bracer', 'Relic Finder', 'Oracle Core', 'Aurora Compass', 'Ember Dial', 'Crown Astrolabe'], main: [1, 2, 3, 4, 5, 6, 7, 8, 9], costs: 'air' },
 };
-const COST: Partial<Record<Stat, number[]>> = { speed: [5, 6, 7, 8, 9, 10], air: [2, 4, 6, 9, 13, 18], lift: [2, 3, 4, 6, 8, 10] };
+const COST: Partial<Record<Stat, number[]>> = { speed: [5, 6, 7, 8, 9, 10, 11, 12, 13], air: [2, 4, 6, 9, 13, 18, 24, 30, 38], lift: [2, 3, 4, 6, 8, 10, 12, 14, 16] };
 const SECOND_PRICE = 1.12;
 
 export interface Item { name: string; price: number; stat: Stat; value: number; minus?: { stat: Stat; n: number }; plus?: { stat: Stat; n: number }; changes: Partial<Stats> }
@@ -144,7 +146,7 @@ export function itemOf({ slot, level, alt }: GearPiece): Item {
   const value = b ? b.main[i] : g.values[level];
   const item: Item = { name: b ? b.names[i] : g.names[i], price: b ? Math.round(g.prices[i] * SECOND_PRICE) : g.prices[i], stat, value, changes: { [stat]: value - g.values[0] } };
   if (slot === 'computer') {
-    item.plus = b ? { stat: 'speed', n: [2, 3, 4, 5, 6, 8][i] } : { stat: 'air', n: COST.air![i] };
+    item.plus = b ? { stat: 'speed', n: [2, 3, 4, 5, 6, 8, 9, 10, 12][i] } : { stat: 'air', n: COST.air![i] };
     item.changes[item.plus.stat] = item.plus.n;
   } else if (b) {
     item.minus = { stat: b.costs, n: COST[b.costs]![i] };
@@ -153,8 +155,8 @@ export function itemOf({ slot, level, alt }: GearPiece): Item {
   return item;
 }
 
-/** Suits of level 4, 5 and 6 also need the trophy of this zone's boss (0 = first zone). */
-export const TROPHY_ZONE: Record<number, number> = { 4: 2, 5: 3, 6: 4 };
+/** These suits also need the trophy of this zone's boss (0 = first zone). From 7 on it is the ruler of the ocean before. */
+export const TROPHY_ZONE: Record<number, number> = { 4: 2, 5: 3, 6: 4, 7: 5, 8: 8, 9: 11 };
 
 export const wornPiece = (gear: GearLevels, slot: Slot): GearPiece => ({ slot, level: gear[slot], alt: !!gear.alt?.[slot] });
 export const samePiece = (a: GearPiece, b: GearPiece) => a.slot === b.slot && a.level === b.level && !a.alt === !b.alt;

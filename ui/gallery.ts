@@ -22,9 +22,9 @@ const mid = (size: number, k: number, draw: Cell): Cell => (c) => { c.translate(
 (globalThis as Record<string, unknown>).gallery = {
   loot: () => sheet(LOOT.map((l) => mid(130, 2.6, (c) => drawItem(c, l.id))), 9, 130),
   gear: (from: number) => sheet(SLOTS.flatMap((slot) => [from, from + 1].flatMap((level) => (slot === 'suit' ? [false] : [false, true]).map((alt) => (c: SkCanvas) => { c.scale(1.5, 1.5); drawGearIcon(c, { slot, level, alt }, false); }))), 8, 150),
-  places: () => sheet([...ZONE_DECOR.flat().map((d) => mid(220, 2, (c) => { c.translate(0, 38); d(c); })), ...Object.values(GATES).map((d) => mid(220, 0.95, d)), mid(220, 1.2, drawCaveMouth), mid(220, 1.3, drawExit), mid(220, 1.8, drawPocket), mid(220, 2, drawKey), mid(220, 2, (c) => drawSwitch(c, false)), mid(220, 2, (c) => drawSwitch(c, true)), mid(220, 1.5, drawSpikes), mid(220, 2, drawBoulder), mid(220, 1.6, drawVent), mid(220, 0.6, (c) => { c.translate(0, 150); drawJet(c); }), ...[0, 1, 2, 3, 4, 5].map((z) => mid(220, 1.6, (c) => drawMural(c, z))), mid(220, 0.3, (c) => { c.translate(-350, 0); drawFloor(c); })], 7, 220),
-  foes: () => {
-    const atlas = new Atlas(), art = bakeCreatures(atlas, 1.6), names = Object.keys(art), el = document.createElement('canvas'), W = 250;
+  places: () => sheet([...ZONE_DECOR.flat().map((d) => mid(220, 2, (c) => { c.translate(0, 38); d(c); })), ...Object.values(GATES).map((d) => mid(220, 0.95, d)), mid(220, 1.2, drawCaveMouth), mid(220, 1.3, drawExit), mid(220, 1.8, drawPocket), mid(220, 2, drawKey), mid(220, 2, (c) => drawSwitch(c, false)), mid(220, 2, (c) => drawSwitch(c, true)), mid(220, 1.5, drawSpikes), mid(220, 2, drawBoulder), mid(220, 1.6, drawVent), mid(220, 0.6, (c) => { c.translate(0, 150); drawJet(c); }), ...[0, 1, 2, 3, 4, 5].map((z) => mid(220, 1.6, (c) => drawMural(c, z))), mid(220, 0.3, (c) => { c.translate(-350, 0); drawFloor(0)(c); })], 7, 220),
+  foes: (ocean: number) => {
+    const atlas = new Atlas(), art = bakeCreatures(atlas, 1.6, ocean), names = Object.keys(art), el = document.createElement('canvas'), W = 250;
     el.width = 8 * W; el.height = Math.ceil((names.length * 2) / 8) * 180;
     const x = el.getContext('2d') as Ctx;
     x.fillStyle = '#22363E'; x.fillRect(0, 0, el.width, el.height);
@@ -34,7 +34,7 @@ const mid = (size: number, k: number, draw: Cell): Cell => (c) => { c.translate(
   divers: (alt: boolean) => {
     const el = document.createElement('canvas'); el.width = 6 * 330; el.height = 560;
     const x = el.getContext('2d') as Ctx; x.fillStyle = '#22363E'; x.fillRect(0, 0, el.width, el.height);
-    [1, 2, 3, 4, 5, 6].forEach((n) => { const gear = Object.fromEntries(SLOTS.map((k) => [k, n])) as unknown as GearLevels; gear.alt = Object.fromEntries(SLOTS.map((k) => [k, alt])); const look = { name: '', body: n % 2 ? 'guy' : 'girl', skin: 'tan', hair: 'wavy', hairColor: 'brown', beard: 'none', eyes: 'round', eyeColor: 'brown', brows: 'thick', nose: 'straight', mouth: 'calm' } as Look; const d = bakeDiver(gear, look, 2.5); x.save(); x.translate(n * 330 - 170, 260); x.scale(2.3, 2.3); drawDiver(x, d, standPose(1)); x.restore(); });
+    [4, 5, 6, 7, 8, 9].forEach((n) => { const gear = Object.fromEntries(SLOTS.map((k) => [k, n])) as unknown as GearLevels; gear.alt = Object.fromEntries(SLOTS.map((k) => [k, alt])); const look = { name: '', body: n % 2 ? 'guy' : 'girl', skin: 'tan', hair: 'wavy', hairColor: 'brown', beard: 'none', eyes: 'round', eyeColor: 'brown', brows: 'thick', nose: 'straight', mouth: 'calm' } as Look; const d = bakeDiver(gear, look, 2.5); x.save(); x.translate(n * 330 - 170, 260); x.scale(2.3, 2.3); drawDiver(x, d, standPose(1)); x.restore(); });
     return el.toDataURL();
   },
 };

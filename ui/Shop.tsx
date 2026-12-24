@@ -7,10 +7,10 @@ import { drawDiver, drawGearIcon, SOLE, type DiverParts } from '../art/diver';
 import { drawCoin, drawGlow } from '../art/items';
 import { Atlas, putAt } from '../art/sprites';
 import { standPose } from '../art/swim';
-import { GEAR, itemOf, JOB, RARITY, samePiece, SLOTS, STATS, statsOf, statText, SUIT_SAFE_DEPTH, wear, wornPiece, type GearLevels, type GearPiece, type Slot, type Stat } from '../data/gear';
+import { GEAR, itemOf, JOB, RARITY, samePiece, SLOTS, STATS, statsOf, statText, wear, wornPiece, type GearLevels, type GearPiece, type Slot, type Stat } from '../data/gear';
 import type { Look } from '../data/looks';
 import { BOSS } from '../data/foes';
-import { ZONES } from '../data/zones';
+import { OCEANS, safeDepth, suitSea, ZONES } from '../data/zones';
 import { dayKey } from '../game/quests';
 import { buy, buyDeal, dealOf, dealPrice, needsTrophy, canBuy, equip, isLocked, nextBuy, ownedGear, owns, shoppingList, type Save } from '../game/save';
 import { Animated2D, Button, C, Coins, Crate, FULL, GearIcon, Glow, HALF, Icon, Mark, Purse, sharpness, T, useDiver } from './kit';
@@ -18,6 +18,8 @@ import { usePageWidth, useScreen } from './screen';
 import { thud, wakeSound } from './sound';
 
 const OPEN_MS = 330;
+/** How far a suit goes, and in which ocean once there is more than one. */
+const reach = (level: number) => { const o = suitSea(level); return `Down to ${safeDepth(level, o).toLocaleString('en-US')} m${o ? `, ${OCEANS[o].name}` : ''}`; };
 
 /** The shop's advice: what to buy with the coins you have, in order, or what to save for. */
 function Advice({ save, onOpen }: { save: Save; onOpen: (slot: Slot, item?: GearPiece) => void }) {
@@ -44,7 +46,7 @@ function Pick({ p, at, first, onPress }: { p: GearPiece; at: Save; first: boolea
       <View style={[s.advicePicture, { width: 60, height: 60 }]}><GearIcon {...p} size={54} /></View>
       <View style={{ flex: 1 }}>
         <T bold size={16} lines={1}>{it.name}</T>
-        <T size={13.5} color={C.good} bold>{does}{stat === 'info' ? '' : p.slot === 'suit' ? `: ${SUIT_SAFE_DEPTH[p.level - 1]} m → ${SUIT_SAFE_DEPTH[p.level]} m` : `: ${statText(stat, now)} → ${statText(stat, then)}`}</T>
+        <T size={13.5} color={C.good} bold>{does}{stat === 'info' ? '' : p.slot === 'suit' ? `: ${reach(p.level)}` : `: ${statText(stat, now)} → ${statText(stat, then)}`}</T>
         {why !== '' && <T bold size={12.5} color="#E08A58">{why}</T>}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Coins n={it.price} size={16} color={short > 0 ? C.bad : C.ink} />{short > 0 && <T size={12.5} color={C.soft}>{short.toLocaleString('en-US')} more</T>}</View>
       </View>
@@ -110,9 +112,9 @@ function CrateTile({ slot, size, level, open, mark, onPress }: { slot: Slot; siz
   );
 }
 
-/** Six marks: how many levels of this gear the player owns. */
+/** One mark for each level: how many levels of this gear the player owns. */
 function Pips({ level }: { level: number }) {
-  return <View accessibilityLabel={`Level ${level} of 6`} style={{ flexDirection: 'row', gap: 3, marginTop: 3 }}>{[1, 2, 3, 4, 5, 6].map((n) => <View key={n} style={{ width: 13, height: 6, borderWidth: 1, borderColor: '#05090B', backgroundColor: n <= level ? RARITY[n].color : '#0A1218' }} />)}</View>;
+  return <View accessibilityLabel={`Level ${level} of 9`} style={{ flexDirection: 'row', gap: 3, marginTop: 3 }}>{[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => <View key={n} style={{ width: 9, height: 6, borderWidth: 1, borderColor: '#05090B', backgroundColor: n <= level ? RARITY[n].color : '#0A1218' }} />)}</View>;
 }
 
 function Back({ title, coins, onPress }: { title: string; coins: number; onPress: () => void }) {
@@ -127,7 +129,7 @@ function Back({ title, coins, onPress }: { title: string; coins: number; onPress
 
 const signed = (stat: Stat, n: number) => `${n > 0 ? '+' : '−'}${Math.abs(n)}${STATS[stat].unit} ${STATS[stat].label.toLowerCase()}`;
 
-/** Inside one crate: two items for each rarity, from Basic down to Mythic. What you cannot buy yet is a dark shape. */
+/** Inside one crate: two items for each rarity, from Basic down to Abyssal. What you cannot buy yet is a dark shape. */
 export function Box({ slot, first, save, look, setSave, onClose }: { slot: Slot; first?: GearPiece; save: Save; look: Look; setSave: (s: Save) => void; onClose: () => void }) {
   const [item, setItem] = useState<GearPiece | null>(first ?? null);
   const [worn, setWorn] = useState(save.gear); // stays the same while an item is open, so a purchase can show before and after
@@ -145,7 +147,7 @@ export function Box({ slot, first, save, look, setSave, onClose }: { slot: Slot;
             {!locked && (
               <View style={{ flex: 1, gap: 1 }}>
                 <T bold size={15.5} lines={1}>{it.name}</T>
-                <T bold size={slot === 'computer' ? 13.5 : 17} color={C.good}>{wide ? `Down to ${ZONES[level - 1].to} m` : slot === 'computer' ? statText(stat, it.value) : `${STATS[stat].label} ${statText(stat, it.value)}`}</T>
+                <T bold size={slot === 'computer' ? 13.5 : 17} color={C.good}>{wide ? reach(level) : slot === 'computer' ? statText(stat, it.value) : `${STATS[stat].label} ${statText(stat, it.value)}`}</T>
                 {!wide && <T size={13} color={it.minus ? C.bad : C.soft}>{it.minus ? signed(it.minus.stat, -it.minus.n) : it.plus ? signed(it.plus.stat, it.plus.n) : 'No downside'}</T>}
                 {on ? <T bold size={14} color={C.ink}>Wearing it</T> : mine ? <T bold size={14} color={C.gold}>Yours</T> : <Coins n={it.price} size={16} color={save.coins >= it.price ? C.ink : C.bad} />}
               </View>
@@ -160,11 +162,11 @@ export function Box({ slot, first, save, look, setSave, onClose }: { slot: Slot;
       <Back title={GEAR[slot].label} coins={save.coins} onPress={onClose} />
       <ScrollView contentContainerStyle={s.inside} contentOffset={{ x: 0, y: scroll.current }} onScroll={(e) => { scroll.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={64}>
         <View><T bold size={21} color="#E9C48C">{does}</T><T color={C.soft}>{why}</T></View>
-        {ZONES.map((z, i) => {
-          const level = i + 1, locked = isLocked(save, { slot, level });
+        {RARITY.slice(1).map((_, i) => {
+          const level = i + 1, sea = suitSea(level), locked = isLocked(save, { slot, level });
           return (
             <Animated.View key={level} entering={FadeInDown.delay(Math.min(i, 3) * 70).duration(260)} style={{ gap: 8 }}>
-              <View style={s.zone}><T bold caps size={17} color={RARITY[level].color}>{RARITY[level].name}</T><T bold size={13} color="#8D9A9B">{locked ? `Locked. ${lockReason(slot, level)}` : z.name}</T></View>
+              <View style={s.zone}><T bold caps size={17} color={RARITY[level].color}>{RARITY[level].name}</T><T bold size={13} color="#8D9A9B">{locked ? `Locked. ${lockReason(slot, level)}` : (sea ? OCEANS[sea] : ZONES[i]).name}</T></View>
               {row(level, locked)}
             </Animated.View>
           );
@@ -241,7 +243,7 @@ function ItemView({ piece, save, worn, look, setSave, onClose }: { piece: GearPi
           <>
             <T bold caps size={12} color={C.soft}>{old.level > 0 ? `Instead of: ${itemOf(old).name}` : 'Instead of: nothing'}</T>
             <Compare slot={slot} from={worn} to={wear(worn, piece)} />
-            {slot === 'suit' && <T bold size={14.5} color={C.good}>Safe down to {SUIT_SAFE_DEPTH[piece.level]} m</T>}
+            {slot === 'suit' && <T bold size={14.5} color={C.good}>Safe {reach(piece.level).toLowerCase()}</T>}
           </>
         )}
       </ScrollView>

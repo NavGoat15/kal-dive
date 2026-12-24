@@ -4,30 +4,34 @@ import test from 'node:test';
 import { FOE } from '../data/foes.ts';
 import { SLOTS } from '../data/gear.ts';
 import { LOOT, LOOT_BY_ID } from '../data/loot.ts';
-import { ACHIEVEMENTS, DAILY, SIDE, STORY } from '../data/quests.ts';
-import { makeDive } from '../game/dive.ts';
-import { bonusReady, claim, claimBonus, claimCollection, claimDaily, claimMedal, dailyList, freshDay, learn, levelOf, perksOf, pointsLeft, progress, questsReady, sideNow, storyNow, tintsOpen, xpNeeded } from '../game/quests.ts';
+import { OCEANS, ZONES } from '../data/zones.ts';
+import { ACHIEVEMENTS, DAILY, DRAWINGS, SIDE, STORY } from '../data/quests.ts';
+import { DIG_PAY, ZONE_INCOME } from '../data/tuning.ts';
+import { makeDive, step } from '../game/dive.ts';
+import { bonusReady, claim, claimBonus, claimCollection, claimDaily, claimMedal, dailyList, dayKey, stormOn, freshDay, learn, levelOf, perksOf, pointsLeft, progress, questsReady, sideNow, storyNow, tintsOpen, xpNeeded } from '../game/quests.ts';
 import { buyDeal, buyKit, buyReel, dealOf, dealPrice, finishDive, fromStored, isLocked, kitPrice, list, listPrice, NEW_SAVE, saleChance, sellAll, unlist, type Save } from '../game/save.ts';
 import { seeded } from './seeded.ts';
 
 test('every quest counts something real', () => {
-  assert.equal(STORY.length, 30);
-  for (let z = 0; z < 6; z++) {
-    assert.equal(STORY.filter((q) => q.zone === z).length, 5);
-    assert.ok(STORY.filter((q) => q.zone === z)[4].key === `boss:${z}`, 'each zone ends with its boss');
+  for (let z = 0; z < ZONES.length; z++) {
+    const later = z > 5;
+    assert.equal(STORY.filter((q) => q.zone === z).length, later ? 3 : 5);
+    assert.ok(STORY.filter((q) => q.zone === z).at(-1)!.key === `boss:${z}`, 'each zone ends with its boss');
     const side = SIDE.filter((q) => q.zone === z);
-    assert.ok(side.length >= 4 && side.some((q) => /^(treasure|drawing|cave|secret)/.test(q.key)), 'one side quest in the cave');
-    assert.equal(LOOT.filter((l) => l.zone === z).length, 9);
+    assert.ok(side.length >= (later ? 2 : 4) && side.some((q) => /^(treasure|drawing|cave|secret|sub)/.test(q.key)), 'one side quest in the cave');
+    assert.equal(LOOT.filter((l) => l.zone === z && !l.wreck).length, later ? 5 : 9);
   }
-  const known = /^(home|sold|cave|secret|drawing|treasure|photo|kill|chest|clean|loot|supply|dives|meters|bosses|found|earned)$|^gear:(\w+)$|^checkpoint:\d+$|^(boss|killzone|cave|treasure|drawing):[0-5]$|^photo:(turtle|dolphin|whale)$|^kill:(\w+)$|^loot:(\w+)$/;
+  const known = /^(home|sold|cave|secret|drawing|treasure|photo|kill|chest|clean|loot|supply|dives|meters|bosses|found|earned|dug|escaped|oceans)$|^gear:(\w+)$|^checkpoint:\d+(:[1-3])?$|^(boss|killzone|cave|treasure|drawing):(\d|1[0-4])$|^(ocean|sub):[0-3]$|^photo:(turtle|dolphin|whale)$|^kill:(\w+)$|^loot:(\w+)$/;
   for (const q of [...STORY, ...SIDE, ...DAILY, ...ACHIEVEMENTS]) {
     const m = known.exec(q.key);
     assert.ok(m, q.key);
+    if (q.key.startsWith('checkpoint:')) { const [, lamp, ocean] = q.key.split(':'); assert.ok(OCEANS[+(ocean ?? 0)].lamps.includes(+lamp), q.key); }
     if (q.key.startsWith('gear:')) assert.ok((SLOTS as readonly string[]).includes(q.key.slice(5)));
     if (q.key.startsWith('kill:')) assert.ok(FOE[q.key.slice(5)], q.key);
     if (q.key.startsWith('loot:')) assert.ok(LOOT_BY_ID[q.key.slice(5)], q.key);
   }
-  assert.equal(new Set([...STORY, ...SIDE].map((q) => q.id)).size, 54);
+  assert.equal(new Set([...STORY, ...SIDE].map((q) => q.id)).size, STORY.length + SIDE.length);
+  assert.equal(DRAWINGS.length, ZONES.length);
 });
 
 test('quests pay once, in order, and only for zones you can visit', () => {
@@ -104,7 +108,7 @@ test('collection and medals pay once', () => {
 });
 
 test('saves from before this update keep everything and get the new fields', () => {
-  const old = { coins: 321, gear: { ...NEW_SAVE.gear, suit: 2, fins: 2, alt: { fins: true } }, spares: [{ slot: 'fins', level: 1 }], stash: { oldwatch: 3 }, checkpoints: [10], found: ['oldwatch'], dives: 22, deepest: 10.4 } as Partial<Save>;
+  const old = { coins: 321, gear: { ...NEW_SAVE.gear, suit: 2, fins: 2, alt: { fins: true } }, spares: [{ slot: 'fins', level: 1 }], stash: { oldwatch: 3 }, found: ['oldwatch'], dives: 22, deepest: 10.4 } as Partial<Save>;
   const s = fromStored(JSON.parse(JSON.stringify(old)));
   for (const [k, v] of Object.entries(old)) assert.deepEqual(s[k as keyof Save], v, k);
   assert.deepEqual([s.trophies, s.xp, s.claimed, s.tally], [[], 0, [], {}]);
@@ -114,6 +118,36 @@ test('saves from before this update keep everything and get the new fields', () 
 test('the depth list: the player moves up with every deeper dive and can become number one', () => {
   const rank = (m: number) => depthList('Kal', m).findIndex((p) => p.you) + 1;
   assert.equal(rank(0), RIVALS.length + 1);
-  for (const [i, [, m]] of RIVALS.entries()) { assert.equal(rank(m), i + 1); assert.ok(m < 2000 && m > (RIVALS[i + 1]?.[1] ?? 0)); }
-  assert.equal(rank(1999), 1);
+  for (const [i, [, m]] of RIVALS.entries()) { assert.equal(rank(m), i + 1); assert.ok(m < 4000 && m > (RIVALS[i + 1]?.[1] ?? 0)); }
+  assert.equal(rank(3999), 1);
+});
+
+test('storm days: about one in four, never for new divers, and loot is paid twice', () => {
+  const old = { ...NEW_SAVE, dives: 30 }, days = Array.from({ length: 400 }, (_, i) => dayKey(new Date(2027, 0, 1 + i)));
+  const storms = days.filter((day) => stormOn(old, day)).length;
+  assert.ok(storms > 70 && storms < 130, `${storms} of 400 days`);
+  assert.ok(days.every((day) => !stormOn(NEW_SAVE, day)));
+  const d = makeDive(old.gear, 0, [], [], seeded(1), old.gear, { storm: true });
+  d.bag = ['oldwatch']; d.over = 'home';
+  const s = finishDive(old, d);
+  assert.ok(s.coins === 20 && s.stash.oldwatch === 1);
+});
+
+test('treasure maps: four pieces make an X, digging pays once, and pieces survive a rescue', () => {
+  let s: Save = { ...NEW_SAVE, dives: 9 };
+  for (let i = 0; i < 4; i++) {
+    assert.ok(s.pieces === i && !s.spot);
+    const d = makeDive(s.gear, 0, [], [], seeded(i)); d.pieces = 1; d.over = 'rescued';
+    s = finishDive(s, d, seeded(i));
+  }
+  assert.ok(s.pieces === 0 && s.spot && s.spot.ocean === 0 && s.spot.depth <= 10, 'the X is where the suit is safe');
+  const d = makeDive(s.gear, 0, [], [], seeded(5), s.gear, { spot: s.spot }), dig = d.props.find((p) => p.kind === 'dig')!;
+  Object.assign(d, { x: dig.x, y: dig.y, foes: [], hazards: [], loot: [], chests: [], coinSpots: [] });
+  for (let i = 0; i < 180; i++) step(d, 0, 0, 1 / 60, seeded(i));
+  assert.ok(d.dug && d.coins === ZONE_INCOME[0] * DIG_PAY && LOOT_BY_ID[d.bag[0]].rarity >= 3 && d.tally.dug === 1);
+  const after = finishDive(s, d);
+  assert.ok(after.spot === null && after.coins >= d.coins);
+  // The X stays until it is dug up
+  const other = makeDive(s.gear, 0, [], [], seeded(6)); other.over = 'home';
+  assert.deepEqual(finishDive(s, other).spot, s.spot);
 });

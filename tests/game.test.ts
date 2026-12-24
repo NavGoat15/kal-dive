@@ -3,36 +3,47 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { itemOf, JOB, SLOTS, STATS, statsOf, type GearPiece, type Item, type Stat } from '../data/gear.ts';
 import { ZONE_INCOME } from '../data/tuning.ts';
-import { depthAt, yAtDepth, CHECKPOINTS, wallLeft, wallRight, ZONE_Y, ZONES } from '../data/zones.ts';
-import { bagValue, BUILT_BOTTOM, DIVER_R, ledgeGap, makeDive, rescue, rollGear, ROPE_X, step, type Dive } from '../game/dive.ts';
-import { buy, canBuy, equip, isLocked, nextBuy, nextSuit, ownedGear, owns, seen, saveCode, fromCode, shoppingList, toBuy, toEquip, toSell, finishDive, fromStored, NEW_SAVE, sellAll, sellOne, sellSpare, type Save } from '../game/save.ts';
+import { depthAt, yAtDepth, OCEANS, sail, seaFloor, wallLeft, wallRight, ZONE_END, ZONE_Y, zoneAt, ZONES } from '../data/zones.ts';
+import { bagValue, DIVER_R, ledgeGap, makeDive, rescue, rollGear, ROPE_X, step, type Dive } from '../game/dive.ts';
+import { oceanOpen, buy, canBuy, equip, isLocked, nextBuy, nextSuit, ownedGear, owns, seen, saveCode, fromCode, shoppingList, toBuy, toEquip, toSell, finishDive, fromStored, NEW_SAVE, sellAll, sellOne, sellSpare, type Save } from '../game/save.ts';
 import { PRESETS } from '../data/looks.ts';
 import { seeded } from './seeded.ts';
 
-const dive = (s: Save, seed = 1, start = 0) => makeDive(s.gear, start, s.checkpoints, s.found, seeded(seed));
+const dive = (s: Save, seed = 1, start = 0) => makeDive(s.gear, start, s.seas[0].checkpoints, s.found, seeded(seed));
 const run = (d: Dive, seconds: number, ix: number, iy: number) => {
   for (let i = 0; i < seconds * 60; i++) step(d, ix, iy, 1 / 60, seeded(i));
 };
 
 test('depth and world position convert both ways, and zones join up', () => {
-  for (const m of [0, 5, 10, 30, 200, 700, ...CHECKPOINTS, 2000]) assert.ok(Math.abs(depthAt(yAtDepth(m)) - m) < 0.01, `${m} m`);
-  ZONES.forEach((z, i) => assert.ok(ZONE_Y[i + 1] > ZONE_Y[i] && (i === 0 || z.from === ZONES[i - 1].to)));
+  OCEANS.forEach((o, n) => {
+    sail(n);
+    const end = ZONES[o.last].to;
+    for (const m of [0, 5, end * 0.4, ...o.lamps, end]) assert.ok(Math.abs(depthAt(yAtDepth(m)) - m) < 0.01, `${m} m`);
+    assert.ok(Math.abs(yAtDepth(end) - seaFloor()) < 1e-6 && zoneAt(0) === o.first && zoneAt(1e6) === o.last);
+    for (let i = o.first; i <= o.last; i++) assert.ok(ZONE_END[i] > ZONE_Y[i] && ZONES[i].ocean === n && (i === o.first ? ZONE_Y[i] === 0 && ZONES[i].from === 0 : ZONES[i].from === ZONES[i - 1].to && ZONE_Y[i] === ZONE_END[i - 1]));
+  });
+  sail(0);
+  assert.equal(ZONES[5].to, 1000);
 });
 
 test('every random map is playable: loot is reachable and the rope is clear', () => {
-  for (let seed = 0; seed < 150; seed++) {
-    const d = dive(NEW_SAVE, seed);
+  for (let seed = 0; seed < 200; seed++) {
+    const ocean = seed % 4, first = OCEANS[ocean].first, spot = { ocean, depth: Math.round(ZONES[first].to * 1.5), side: 1 as const };
+    const d = makeDive(NEW_SAVE.gear, 0, [], [], seeded(seed), NEW_SAVE.gear, { ocean, spot, piece: true });
+    assert.equal(d.props.filter((p) => p.kind === 'dig').length, 1);
+    assert.equal(d.props.filter((p) => p.sub).length, 1);
+    for (const p of d.props) assert.ok(d.ledges.every((l) => ledgeGap(l, p.x, p.y) > 0), `seed ${seed}: ${p.kind} inside a rock`);
     for (const o of [...d.loot, ...d.coinSpots, ...d.chests]) {
       assert.ok(o.x > wallLeft(o.y) + 20 && o.x < wallRight(o.y) - 20, `seed ${seed} x ${o.x}`);
       assert.ok(d.ledges.every((l) => ledgeGap(l, o.x, o.y) > 0), `seed ${seed}: item inside a rock`);
     }
-    for (let y = 0; y < BUILT_BOTTOM; y += 10) assert.ok(d.ledges.every((l) => ledgeGap(l, ROPE_X, y) > DIVER_R));
+    for (let y = 0; y < seaFloor(); y += 10) assert.ok(d.ledges.every((l) => ledgeGap(l, ROPE_X, y) > DIVER_R));
   }
 });
 
 test('air runs out, then health, then you are rescued with half the bag', () => {
   const d = dive(NEW_SAVE);
-  d.loot = []; d.coinSpots = []; d.chests = [];
+  d.loot = []; d.coinSpots = []; d.chests = []; d.foes = []; d.hazards = [];
   d.y = 600; d.x = ROPE_X;
   run(d, 24, 0, 0);
   assert.ok(d.air > 0 && d.hp === 100);
@@ -110,7 +121,7 @@ test('every box does one job, and neither item of a level beats the other', () =
   assert.equal(new Set(SLOTS.map((x) => JOB[x].stat)).size, SLOTS.length);
   for (const slot of SLOTS) {
     if (slot === 'suit') continue;
-    for (let level = 1; level <= 6; level++) {
+    for (let level = 1; level <= 9; level++) {
       const a: Item = itemOf({ slot, level }), b: Item = itemOf({ slot, level, alt: true });
       assert.ok(a.name !== b.name && b.price >= a.price && b.price <= a.price * 1.3 + 1);
       const wins = (x: Item, y: Item) => (Object.keys(STATS) as Stat[]).some((k) => (x.changes[k] ?? 0) > (y.changes[k] ?? 0));
@@ -120,7 +131,7 @@ test('every box does one job, and neither item of a level beats the other', () =
     }
   }
   // Even the worst mix must leave a diver who can swim and breathe
-  for (let level = 1; level <= 6; level++) for (let mix = 0; mix < 512; mix++) {
+  for (let level = 1; level <= 9; level++) for (let mix = 0; mix < 512; mix++) {
     const gear = Object.fromEntries(SLOTS.map((x) => [x, level])) as unknown as Save['gear'];
     gear.alt = Object.fromEntries(SLOTS.slice(1).map((x, i) => [x, !!(mix & (1 << i))]));
     const t = statsOf(gear);
@@ -133,8 +144,8 @@ test('the shop suggests what the coins can pay for', () => {
   assert.equal(nextBuy(NEW_SAVE)!.slot, 'bag'); // no coins: what to save for
   assert.deepEqual(shoppingList(NEW_SAVE), []);
   // Whatever the coins, everything on the list can be bought in that order
-  for (let suit = 1; suit <= 6; suit++) for (let coins = 5; coins < 60000; coins = Math.ceil(coins * 1.7)) for (const n of [0, suit - 1, suit]) {
-    let s: Save = { ...NEW_SAVE, coins, gear: { ...all(n), suit }, trophies: suit % 2 ? [2, 3, 4] : [] };
+  for (let suit = 1; suit <= 9; suit++) for (let coins = 5; coins < 4e6; coins = Math.ceil(coins * 1.7)) for (const n of [0, suit - 1, suit]) {
+    let s: Save = { ...NEW_SAVE, coins, gear: { ...all(n), suit }, trophies: suit % 2 ? [2, 3, 4, 5, 8, 11] : [] };
     for (const p of shoppingList(s)) { assert.ok(canBuy(s, p)); s = buy(s, p); }
   }
   // Straight to the best level the coins allow, not one step at a time
@@ -244,11 +255,24 @@ test('the bar on Home shows the next suit, its boss, and disappears after the la
   assert.equal(at(1, 1e6)!.ready, true);
   assert.deepEqual([at(3, 1e6)!.boss, at(3, 1e6)!.ready], [2, false]);
   assert.equal(at(3, 1e6, [2])!.ready, true);
-  assert.equal(at(6, 1e6), undefined);
+  assert.deepEqual([at(6, 1e6)!.boss, at(8, 1e8, [11])!.ready], [5, true]);
+  assert.equal(at(9, 1e9), undefined);
 });
 
 test('a game can be carried to another icon as text', () => {
   const s: Save = { ...NEW_SAVE, look: { ...PRESETS[0], name: 'קל ü' }, coins: 3228, tutor: 'done', stash: { seashell: 2 } };
   assert.deepEqual(fromCode(` ${saveCode(s)}\n`), fromStored(JSON.parse(JSON.stringify(s))));
   for (const bad of ['', 'hello', 'KALDIVE', 'KALDIVEabc', saveCode(s).slice(0, -9), saveCode(NEW_SAVE)]) assert.equal(fromCode(bad), null);
+});
+
+test('saves from before the four oceans: nothing is lost and every lamp stays in its place', () => {
+  const old = { coins: 48213, gear: { ...NEW_SAVE.gear, suit: 6, fins: 5, alt: { fins: true } }, spares: [{ slot: 'suit', level: 5 }], stash: { oldwatch: 3 }, checkpoints: [10, 30, 70, 120, 200, 400, 700, 1200], startFrom: 700, deepest: 1350, trophies: [0, 1, 2, 3, 4], xp: 900, claimed: ['s0-0', 'e1-2'], dives: 80, found: ['oldwatch'], ended: false, tutor: 'done' };
+  const s = fromStored(JSON.parse(JSON.stringify(old)) as Partial<Save>);
+  for (const k of ['coins', 'gear', 'spares', 'stash', 'trophies', 'xp', 'claimed', 'dives', 'found'] as const) assert.deepEqual(s[k], old[k as keyof typeof old], k);
+  assert.deepEqual(s.seas[0].checkpoints, OCEANS[0].lamps);
+  assert.equal(s.seas[0].startFrom, 500);
+  assert.ok(s.seas[0].deepest === 750 && s.deepest === 750, 'half of the last zone stays half of the last zone');
+  assert.ok(s.ocean === 0 && s.seas.length === 4 && s.pieces === 0 && s.spot === null);
+  assert.deepEqual(fromStored(JSON.parse(JSON.stringify(s))), s, 'and it is changed only once');
+  assert.ok(!oceanOpen(s, 1) && oceanOpen({ ...s, trophies: [...s.trophies, 5] }, 1));
 });

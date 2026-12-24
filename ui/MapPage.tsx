@@ -1,73 +1,98 @@
-// The whole ocean from the side. Parts you have not reached are dark.
+// The map: pick an ocean at the top, see its waters from the surface down, and choose where to start on the right.
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
 import { BOSS } from '../data/foes';
-import { SUIT_SAFE_DEPTH } from '../data/gear';
-import { CHECKPOINTS, ZONES } from '../data/zones';
-import { CAVES } from '../game/dive';
-import type { Save } from '../game/save';
-import { Button, C, FoeIcon, Purse, T } from './kit';
+import { GEAR } from '../data/gear';
+import { MAP_PIECES } from '../data/tuning';
+import { OCEANS, zoneOf, ZONES } from '../data/zones';
+import { CAVES, WRECK } from '../game/cave';
+import { dayKey, stormOn } from '../game/quests';
+import { atSea, conquered, oceanOpen, ownedGear, type Save } from '../game/save';
+import { Button, C, FoeIcon, Icon, T } from './kit';
 
-const TALL = 212; // height of one zone on the map
-const placeOf = (m: number) => { const z = Math.max(0, ZONES.findIndex((o) => m <= o.to)), { from, to } = ZONES[z]; return (z + (m - from) / (to - from)) * TALL; };
+const meters = (m: number) => `${m.toLocaleString('en-US')} m`;
 
 export function MapPage({ save, setSave, onDive }: { save: Save; setSave: (s: Save) => void; onDive: () => void }) {
-  const safe = SUIT_SAFE_DEPTH[save.gear.suit], { deepest } = save;
-  const stop = (m: number) => {
-    const open = m === 0 || save.checkpoints.includes(m), on = save.startFrom === m;
-    return (
-      <Pressable key={m} accessibilityRole="button" accessibilityLabel={m === 0 ? 'Start at the surface' : `Checkpoint ${m} m${open ? '' : ', not lit yet'}`} disabled={!open} onPress={() => setSave({ ...save, startFrom: m })} hitSlop={6}
-        style={[s.stop, { top: placeOf(m) - 17 + (m === 0 ? 20 : 0), borderColor: on ? C.ink : open ? '#C9822F' : '#33444C', backgroundColor: on ? C.main : open ? '#3A2A16' : '#0C151A' }]}>
-        <View style={[s.lamp, { backgroundColor: open ? '#F6C860' : '#33444C' }]} />
-        <T bold size={14} color={open ? C.ink : '#8D9A9B'}>{m === 0 ? 'Surface' : `${m} m`}</T>
-      </Pressable>
-    );
-  };
+  const [ocean, setOcean] = useState(save.ocean);
+  const sea = save.seas[ocean], { first, last, name } = OCEANS[ocean], open = oceanOpen(save, ocean), suit = ownedGear(save).suit;
+  const reached = zoneOf(ocean, sea.deepest), spotZone = save.spot?.ocean === ocean ? zoneOf(ocean, save.spot.depth) : -1;
+  const [pick, setPick] = useState(reached);
+  const zone = ZONES[pick], won = save.trophies.includes(pick), known = pick <= reached;
+  const show = (o: number) => { setOcean(o); setPick(zoneOf(o, save.seas[o].deepest)); if (oceanOpen(save, o)) setSave({ ...save, ocean: o }); };
+
   return (
-    <View style={{ flex: 1, flexDirection: 'row' }}>
-      <ScrollView contentContainerStyle={{ height: ZONES.length * TALL + 30 }}>
-        <View style={s.rope} />
-        {ZONES.map((z, i) => {
-          const seen = i === 0 || deepest > z.from, been = (save.tally[`cave:${i}`] ?? 0) > 0, won = save.trophies.includes(i);
+    <View style={{ flex: 1 }}>
+      <View style={s.tabs}>
+        {OCEANS.map((o, i) => {
+          const can = oceanOpen(save, i), on = i === ocean, done = conquered(save, i);
           return (
-            <View key={z.name} style={[s.zone, { top: i * TALL, backgroundColor: z.bottom, experimental_backgroundImage: `linear-gradient(${z.top}, ${z.bottom})` } as ViewStyle]}>
-              <View style={{ opacity: seen ? 1 : 0.35 }}>
-                <T bold caps size={17}>{seen ? z.name : 'Unknown water'}</T>
-                <T size={13} color="#BCC6C4">{z.from} to {z.to} m</T>
-              </View>
-              {seen && (
-                <View style={s.things}>
-                  <View style={s.thing}><View style={[s.hole, { borderColor: been ? '#C9A24A' : '#4A5D66' }]} /><T size={13.5} bold={been} color={been ? C.ink : '#98A5A7'}>{been ? CAVES[i].name : 'Cave not found'}</T></View>
-                  <View style={s.thing}><FoeIcon id={BOSS[i].id} size={46} dark={!won} /><T size={13.5} bold={won} color={won ? C.gold : '#98A5A7'}>{won ? `${BOSS[i].name} beaten` : 'Something big is here'}</T></View>
-                </View>
-              )}
-            </View>
+            <Pressable key={o.name} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${o.name}, ${done ? 'conquered' : can ? 'open' : 'locked'}`} onPress={() => show(i)}
+              style={[s.tab, { borderBottomColor: on ? o.color : 'transparent', backgroundColor: on ? '#1B2A31' : '#0C161C', opacity: can || on ? 1 : 0.6 }]}>
+              <T bold size={16} lines={1} color={on ? C.ink : '#A9B4B4'}>{o.name}</T>
+              <T bold size={12} lines={1} color={done ? C.good : can ? '#E9C48C' : '#98A5A7'}>{done ? 'Conquered' : can ? meters(ZONES[o.last].to) : 'Locked'}</T>
+            </Pressable>
           );
         })}
-        {deepest < 2000 && <View pointerEvents="none" style={[s.dark, { top: Math.max(placeOf(deepest) + 26, 120) }]} />}
-        <View pointerEvents="none" style={[s.mark, { top: placeOf(safe) - 22 }]}><T bold size={12} color="#E08A58">Your suit is safe to {safe} m</T></View>
-        {deepest > 0 && <View pointerEvents="none" style={[s.deep, { top: placeOf(deepest) - 9 }]}><T bold size={12.5} color={C.page}>Deepest {deepest.toFixed(deepest < 100 ? 1 : 0)} m</T></View>}
-        {[0, ...CHECKPOINTS].map(stop)}
-      </ScrollView>
-      <View style={s.side}>
-        <Purse n={save.coins} />
-        <T color={C.soft}>Touch a lit lamp to start your dive there.</T>
-        <View style={{ flex: 1 }} />
-        <Button kind="main" size={19} title={save.startFrom === 0 ? 'Dive from the surface' : `Dive from ${save.startFrom} m`} onPress={onDive} />
+      </View>
+      <View style={{ flex: 1, flexDirection: 'row' }}>
+        <View style={s.list}>
+          {ZONES.slice(first, last + 1).map((z, i) => {
+            const at = first + i, on = at === pick, beaten = save.trophies.includes(at), far = z.suit > suit;
+            return (
+              <Pressable key={z.name} accessibilityRole="button" accessibilityLabel={`${z.name}, ${z.from} to ${z.to} meters`} accessibilityState={{ selected: on }} onPress={() => setPick(at)}
+                style={[s.zone, { borderColor: on ? C.ink : '#0A1218', backgroundColor: z.bottom, experimental_backgroundImage: `linear-gradient(${z.top}, ${z.bottom})`, opacity: open ? 1 : 0.55 } as ViewStyle]}>
+                <View style={{ flex: 1 }}>
+                  <T bold size={16.5} lines={1}>{z.name}</T>
+                  <T bold size={12.5} lines={1} color="#C9D3D0">{z.from.toLocaleString('en-US')} to {meters(z.to)}</T>
+                </View>
+                {at === spotZone && <T bold size={26} color="#FF6A4A" style={{ lineHeight: 28 }}>X</T>}
+                <T bold size={13} lines={1} color={beaten ? '#8FE0A8' : far ? '#F0B090' : '#E9C48C'}>{beaten ? 'Boss beaten' : far ? `Needs suit ${z.suit}` : at === reached && sea.deepest > 0 ? `Your best: ${meters(Math.floor(sea.deepest))}` : at > reached ? 'Not explored' : ''}</T>
+                <Icon name="chevron" size={16} color={on ? C.ink : '#7F8D91'} />
+              </Pressable>
+            );
+          })}
+        </View>
+        <View style={s.side}>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 7, paddingBottom: 6 }}>
+            {!open ? (
+              <><T bold size={20}>{name}</T><T color={C.soft}>{OCEANS[ocean].about}</T><T bold color="#E9C48C">Beat {BOSS[OCEANS[ocean - 1].last].name} in the {OCEANS[ocean - 1].name} to sail here.</T></>
+            ) : (
+              <>
+                <View style={s.boss}>
+                  <FoeIcon id={BOSS[pick].id} size={58} dark={!won} />
+                  <View style={{ flex: 1 }}><T bold size={17} lines={2}>{zone.name}</T><T size={13} bold color={won ? C.good : C.soft}>{won ? `${BOSS[pick].name} beaten` : known ? `Boss: ${BOSS[pick].name}` : 'Boss: unknown'}</T></View>
+                </View>
+                <T size={13.5} color={(save.tally[`cave:${pick}`] ?? 0) > 0 ? C.ink : C.soft}>Cave: {(save.tally[`cave:${pick}`] ?? 0) > 0 ? CAVES[pick].name : 'not found yet'}</T>
+                {pick === OCEANS[ocean].sub && <T size={13.5} color={(save.tally[`wreck:${ocean}`] ?? 0) > 0 ? C.ink : '#8FC4CC'}>Wreck: {(save.tally[`wreck:${ocean}`] ?? 0) > 0 ? CAVES[WRECK + ocean].name : 'a submarine lies here'}</T>}
+                {zone.suit > suit && <T bold size={13.5} color="#F0B090">You need the {GEAR.suit.names[zone.suit - 1]}.</T>}
+                {pick === spotZone && <T bold size={13.5} color="#FF8A6A">Treasure at {meters(save.spot!.depth)}, {save.spot!.side < 0 ? 'left' : 'right'} of the rope.</T>}
+                <T bold caps size={12.5} color={C.soft} style={{ marginTop: 3 }}>Start from</T>
+                <View style={s.lamps}>
+                  {[0, ...sea.checkpoints].map((m) => (
+                    <Pressable key={m} accessibilityRole="button" accessibilityLabel={m === 0 ? 'Start at the surface' : `Start at the ${m} m lamp`} accessibilityState={{ selected: m === sea.startFrom }} onPress={() => setSave(atSea({ ...save, ocean }, { startFrom: m }))}
+                      style={[s.lamp, m === sea.startFrom && { backgroundColor: '#3A2A16', borderColor: '#F2B45A' }]}><T bold size={14}>{m === 0 ? 'Surface' : meters(m)}</T></Pressable>
+                  ))}
+                </View>
+              </>
+            )}
+            {!save.spot && <T size={13} color={C.soft}>Torn map pieces: {save.pieces} of {MAP_PIECES}</T>}
+            {save.spot && spotZone < 0 && <T bold size={13} color="#FF8A6A">Your X is in the {OCEANS[save.spot.ocean].name}.</T>}
+            {stormOn(save, dayKey()) && <T bold size={13} color="#E9C48C">Storm today: loot pays double.</T>}
+          </ScrollView>
+          <Button kind="main" size={21} title={open ? 'Dive' : 'Locked'} disabled={!open} onPress={onDive} />
+        </View>
       </View>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  zone: { position: 'absolute', left: 0, right: 0, height: TALL, paddingLeft: 16, paddingTop: 14, paddingRight: 128 },
-  things: { marginTop: 12, gap: 8 },
-  thing: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40 },
-  hole: { width: 40, height: 32, marginHorizontal: 3, borderRadius: 14, borderWidth: 3, backgroundColor: '#04080B' },
-  rope: { position: 'absolute', right: 62, top: 0, bottom: 30, width: 3, backgroundColor: '#6E7B80', zIndex: 1 },
-  dark: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: '#04080BB8' },
-  stop: { position: 'absolute', right: 14, width: 98, height: 34, borderRadius: 4, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, zIndex: 3 },
-  lamp: { width: 9, height: 9, borderRadius: 5 },
-  mark: { position: 'absolute', left: 0, right: 0, height: 22, borderBottomWidth: 1.5, borderStyle: 'dashed', borderColor: '#B5532A', paddingLeft: 16, zIndex: 2 },
-  deep: { position: 'absolute', right: 122, backgroundColor: C.ink, paddingHorizontal: 7, paddingVertical: 1, borderRadius: 2, zIndex: 2 },
-  side: { width: 176, padding: 12, gap: 12, borderLeftWidth: 1, borderColor: C.line, backgroundColor: C.page },
+  tabs: { flexDirection: 'row', gap: 4, paddingHorizontal: 12, paddingTop: 6 },
+  tab: { flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 3, borderTopLeftRadius: 4, borderTopRightRadius: 4, paddingHorizontal: 4 },
+  list: { flex: 1, gap: 4, paddingLeft: 12, paddingRight: 8, paddingVertical: 8 },
+  zone: { flex: 1, maxHeight: 92, minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 4, borderWidth: 1.5 },
+  side: { width: 252, padding: 10, gap: 8, borderLeftWidth: 1, borderColor: C.line, backgroundColor: '#0C161C' },
+  boss: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  lamps: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  lamp: { minWidth: 70, minHeight: 38, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, borderRadius: 4, borderWidth: 1.5, borderColor: '#4A5D66', backgroundColor: '#1B2A31' },
 });

@@ -42,7 +42,7 @@ export function Quests({ save, setSave }: { save: Save; setSave: (s: Save) => vo
         {tab === 'Quests' && (
           <>
             <T bold caps size={14} color={C.soft} style={FULL}>{story ? `Story: ${ZONES[story.zone].name}` : 'Story'}</T>
-            {story ? card(story, true) : <Card style={FULL}><T style={{ textAlign: 'center' }}>The city sleeps, and nobody has to feed it again. The story is over, but the sea is still yours.</T></Card>}
+            {story ? card(story, true) : <Card style={FULL}><T style={{ textAlign: 'center' }}>The four mouths are closed, and nobody has to feed them again. The story is over, but every ocean is still yours.</T></Card>}
             {side.length > 0 && <T bold caps size={14} color={C.soft} style={FULL}>Side quests</T>}
             {[...side].sort((a, b) => Number(isDone(save, b)) - Number(isDone(save, a)) || b.zone - a.zone).map((q) => card(q, false))}
           </>

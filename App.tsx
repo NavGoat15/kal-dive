@@ -4,10 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { warmDive } from './art/ocean';
-import { SUIT_SAFE_DEPTH } from './data/gear';
+import { OCEANS, safeDepth } from './data/zones';
 import type { Dive } from './game/dive';
 import { collectionMark, dayKey, freshDay, pointsLeft, questsReady } from './game/quests';
-import { finishDive, fromStored, NEW_SAVE, toBuy, toEquip, toSell, type Save } from './game/save';
+import { atSea, finishDive, fromStored, NEW_SAVE, oceanOpen, toBuy, toEquip, toSell, type Save } from './game/save';
 import { lessonOn, maySkip, teach } from './game/tutor';
 import { Celebrate, momentsOf, Opening, type Moment } from './ui/Celebrate';
 import { DiverPage } from './ui/DiverPage';
@@ -98,7 +98,8 @@ function Pages({ onFps }: { onFps: (on: boolean) => void }) {
       </Animated.View>
     );
   }
-  const marks: Record<Page, boolean> = { Diver: toEquip(save) || pointsLeft(save) > 0 || collectionMark(save), Quests: questsReady(save), Home: false, Market: toSell(save) || toBuy(save), Map: false };
+  const marks: Record<Page, boolean> = { Diver: toEquip(save) || pointsLeft(save) > 0 || collectionMark(save), Quests: questsReady(save), Home: false, Market: toSell(save) || toBuy(save), Map: OCEANS.some((_, o) => o > 0 && oceanOpen(save, o) && save.seas[o].deepest === 0) };
+  const ocean = save.tutor === 'dive' ? 0 : save.ocean, { startFrom } = save.seas[ocean], safe = safeDepth(save.gear.suit, ocean);
 
   const reallyDive = () => {
     const go = () => { setLoading(false); setDiveNumber((n) => n + 1); setMode('dive'); };
@@ -107,25 +108,22 @@ function Pages({ onFps }: { onFps: (on: boolean) => void }) {
     setLoading(true);
     const work = () => { // whatever Home has not drawn yet, in small steps
       const start = performance.now();
-      while (performance.now() - start < 40) if (warmDive(diveRes(height))) return go();
+      while (performance.now() - start < 40) if (warmDive(diveRes(height), ocean)) return go();
       setTimeout(work, 0);
     };
     setTimeout(work, 50); // the cover must be on screen first
   };
-  const startDive = () => (save.tutor !== 'dive' && save.startFrom > SUIT_SAFE_DEPTH[save.gear.suit] ? setAsking(true) : reallyDive());
+  const startDive = () => (save.tutor !== 'dive' && startFrom > safe ? setAsking(true) : reallyDive());
   const warning = asking && (
     <Sheet title="Too deep for your suit" onClose={() => setAsking(false)}>
-      <T style={{ textAlign: 'center' }}>You start at {save.startFrom} m, but the suit you are wearing is only safe down to {SUIT_SAFE_DEPTH[save.gear.suit]} m. The pressure will hurt you right away.</T>
-      <Button title="Dive from the surface" onPress={() => { setSave({ ...save, startFrom: 0 }); reallyDive(); }} />
+      <T style={{ textAlign: 'center' }}>You start at {startFrom} m, but the suit you are wearing is only safe down to {safe} m here. The pressure will hurt you right away.</T>
+      <Button title="Dive from the surface" onPress={() => { setSave(atSea(save, { startFrom: 0 })); reallyDive(); }} />
       <Button kind="danger" title="Dive there anyway" onPress={reallyDive} />
       <Button title="Go back" onPress={() => setAsking(false)} />
     </Sheet>
   );
   const wait = loading && <GoingDown />;
-  // The story is over: show its last page once
-  const ending = !save.ended && save.claimed.includes('s5-4');
-  const show: Moment[] = ending ? [...moments, { kind: 'end', n: 0 }] : moments;
-  const big = show.length > 0 && mode !== 'dive' && <Celebrate moments={show} onDone={() => { setMoments([]); if (ending) setSave({ ...save, ended: true }); }} />;
+  const big = moments.length > 0 && mode !== 'dive' && <Celebrate moments={moments} onDone={() => setMoments([])} />;
   const go = (p: Page) => { setPage(p); setMode('menu'); };
   const lesson = lessonOn(save, mode === 'results' ? 'Results' : page, tip, place);
   const next = () => { if (save.tutor === 'end' && page === 'Home' && tip < 1) return setTip(tip + 1); setTip(0); setSave({ ...save, tutor: save.tutor === 'buy' ? 'end' : 'done' }); };
@@ -165,7 +163,7 @@ function Pages({ onFps }: { onFps: (on: boolean) => void }) {
       <View style={{ flex: 1 }}>
       {coach}
       <Animated.View key={page} entering={FadeIn.duration(220)} style={{ flex: 1, paddingLeft: page === 'Home' ? 0 : inset.left, paddingTop: page === 'Home' || lesson ? 0 : inset.top }}>
-        {page === 'Home' && <Home save={save} look={look} onEditLook={() => setMode('look')} setSave={setSave} onDive={startDive} onMarket={() => go('Market')} onReset={() => setSave(NEW_SAVE)} />}
+        {page === 'Home' && <Home save={save} look={look} onEditLook={() => setMode('look')} setSave={setSave} onDive={startDive} onMarket={() => go('Market')} onMap={() => go('Map')} onReset={() => setSave(NEW_SAVE)} />}
         {page === 'Market' && <Market save={save} look={look} setSave={setSave} onPlace={setPlace} />}
         {page === 'Diver' && <DiverPage save={save} look={look} setSave={setSave} />}
         {page === 'Quests' && <Quests save={save} setSave={setSave} />}

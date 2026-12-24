@@ -1,4 +1,4 @@
-// Gear of levels 3 to 6. Each level has its own metal, light and glow; each item its own shape.
+// Gear of levels 3 to 9. Each level has its own metal, light and glow; each item its own shape.
 // Same places on the body and the same sizes as the level 1 and 2 drawings in art/diver.ts.
 import type { SkCanvas } from '@shopify/react-native-skia';
 import type { Slot } from '../data/gear.ts';
@@ -10,7 +10,15 @@ export const METAL: Metal[] = [
   { main: '#4A4258', dark: '#17131F', light: '#D8C8F0', glow: '#A98AE0' }, // 4 violet iron
   { main: '#86703E', dark: '#2A2314', light: '#FFEFC0', glow: '#F0C860' }, // 5 old gold
   { main: '#6A2420', dark: '#1C0C0E', light: '#FFC0A0', glow: '#FF6A3A' }, // 6 red steel from the deep
+  { main: '#7FAABC', dark: '#1C3644', light: '#F4FFFF', glow: '#9FF0FF' }, // 7 ice and steel
+  { main: '#4A3C38', dark: '#150E0D', light: '#FFC48A', glow: '#FF8A1E' }, // 8 black stone with fire inside
+  { main: '#3A3258', dark: '#0C0914', light: '#F0DCA0', glow: '#B67AFF' }, // 9 the drowned king's armor
 ];
+/** The gear of the later oceans is forged in the shapes of level 5 and 6. Level 9 swaps the two items, except what is held in the hand. */
+const FORGED = [5, 6, 6];
+export const shapeOf = (lv: number) => (lv > 6 ? FORGED[lv - 7] : lv);
+export const swapped = (slot: Slot, lv: number) => lv === 9 && slot !== 'weapon' && slot !== 'light' && slot !== 'computer';
+let worn = METAL[0]; // the metal of the piece that is being drawn
 const STEEL = '#59656A';
 
 type Deep = (c: SkCanvas, lv: number, alt?: boolean) => void;
@@ -21,13 +29,13 @@ const glowLine = (c: SkCanvas, svg: string, m: Metal, w = 1.4) => { c.drawPath(s
 const bolts = (c: SkCanvas, dots: [number, number][], r = 1) => { for (const [x, y] of dots) { c.drawCircle(x + r * 0.3, y + r * 0.4, r, fill('#05090C', 0.8)); c.drawCircle(x, y, r * 0.85, fill('#A9B6B8')); } };
 
 const breathing: Deep = (c, lv, alt) => {
-  const m = METAL[lv - 3];
+  const m = worn;
   const tank = (x: number, w: number, top: number, hex: string) => { part(c, `M${x - w} ${top + 7} C${x - w} ${top} ${x + w} ${top} ${x + w} ${top + 7} V23 C${x + w} 28 ${x - w} 28 ${x - w} 23 Z`, hex, m, 5, x + 9); c.drawPath(shape(`M${x - w} ${top + 16} H${x + w} M${x - w} 14 H${x + w}`), line('#0B1012', 2)); part(c, `M${x - 2.4} ${top - 5} H${x + 2.4} V${top + 2} H${x - 2.4} Z`, '#8D9A9B', m, 2); };
   if (lv === 6 && !alt) { // rebreather: a closed armored shell
     part(c, 'M-9 -27 L-4 -32 H5 L10 -27 L12 -4 L10 22 L5 28 H-5 L-11 22 L-12 -4 Z', m.dark, m, 6); part(c, 'M-8 -22 L8 -22 L9 -6 H-9 Z', m.main, m, 4); part(c, 'M-9 -2 H9 L8 20 L4 24 H-4 L-8 20 Z', m.main, m, 4, 8); glowLine(c, 'M-5 4 H5 M-5 9 H5 M-4 14 H4', m, 1.6); lamp(c, 0, -14, 3.2, m); return;
   }
   if (lv === 6) { // lung: ribs around something that glows
-    c.drawOval(rect(-10, -27, 20, 53), soft(m.glow, 3, 0.8)); solid(c, 'M0 -30 C10 -26 12 -10 11 2 C11 16 6 27 0 28 C-6 27 -11 16 -11 2 C-12 -10 -10 -26 0 -30 Z', '#8E2A1C', m === METAL[3] ? 6 : 5, { light: m.light, lit: 1 }); c.drawPath(shape('M0 -30 V28 M-11 -16 C-4 -11 4 -11 11 -16 M-12 -5 C-4 0 4 0 12 -5 M-12 6 C-4 11 4 11 12 6 M-9 17 C-4 21 4 21 9 17'), line(m.dark, 3.6)); c.drawPath(shape('M-1 -30 V28'), line(m.light, 0.7, 0.6)); return;
+    c.drawOval(rect(-10, -27, 20, 53), soft(m.glow, 3, 0.8)); solid(c, 'M0 -30 C10 -26 12 -10 11 2 C11 16 6 27 0 28 C-6 27 -11 16 -11 2 C-12 -10 -10 -26 0 -30 Z', '#8E2A1C', true ? 6 : 5, { light: m.light, lit: 1 }); c.drawPath(shape('M0 -30 V28 M-11 -16 C-4 -11 4 -11 11 -16 M-12 -5 C-4 0 4 0 12 -5 M-12 6 C-4 11 4 11 12 6 M-9 17 C-4 21 4 21 9 17'), line(m.dark, 3.6)); c.drawPath(shape('M-1 -30 V28'), line(m.light, 0.7, 0.6)); return;
   }
   const xs = lv === 3 ? [0] : lv === 4 ? (alt ? [-8, 0, 8] : [-5.4, 5.4]) : [-6, 6], w = lv === 3 ? (alt ? 10.4 : 8.6) : lv === 4 && alt ? 4 : 5;
   for (const x of xs) tank(x, w, x === 0 && lv === 4 ? -30 : -25, alt ? m.dark : m.main);
@@ -37,7 +45,7 @@ const breathing: Deep = (c, lv, alt) => {
 };
 
 const mask: Deep = (c, lv, alt) => {
-  const m = METAL[lv - 3], strap = () => { c.drawPath(shape('M-38 -8 C-28 -4 -20 -4 -11 -4'), line('#0C1113', 7.4)); c.drawPath(shape('M-38 -10.6 C-28 -6.6 -20 -6.6 -11 -6.6'), line(m.main, 1.6)); };
+  const m = worn, strap = () => { c.drawPath(shape('M-38 -8 C-28 -4 -20 -4 -11 -4'), line('#0C1113', 7.4)); c.drawPath(shape('M-38 -10.6 C-28 -6.6 -20 -6.6 -11 -6.6'), line(m.main, 1.6)); };
   const glass = (svg: string, a: string, b: string) => { c.drawPath(shape(svg), grad(-10, -12, 28, 14, [a, b])); c.drawPath(shape(svg), line('#05080A', 1.6)); c.drawPath(shape('M-3 6 L9 -11 L13 -11 L1 7 Z'), fill('#FFFFFF', 0.2)); };
   if (lv === 3 && !alt) { strap(); part(c, 'M-13 -10 C0 -15 20 -15 31 -10 L29 5 C22 9 18 11 14 8 C6 9 -4 10 -12 5 Z', m.dark, m, 4); glass('M-9 -7 C2 -11 18 -11 27 -7 L25 3 C18 6 14 7 11 4 C4 6 -3 6 -9 3 Z', '#7FB0C899', '#1A344488'); c.drawPath(shape('M-13 -10 C0 -15 20 -15 31 -10'), line(m.glow, 1, 0.8)); return; }
   if (lv === 3) { strap(); part(c, 'M-16 -22 L26 -24 L32 -14 L30 16 L20 28 L-6 26 L-16 14 Z', '#38444A', m, 7); c.drawPath(shape('M-8 -8 H27 V2 H-8 Z'), fill('#05080A')); c.drawRect(rect(-6, -6.4, 31, 6.8), grad(-6, 0, 26, 0, ['#2A5A4A', '#8FE0B0'])); c.drawPath(shape('M-10 12 H24 M-8 18 H20'), line('#05080A', 2)); bolts(c, [[-12, -18], [26, -18], [-12, 11], [26, 13]], 1.8); return; }
@@ -51,7 +59,7 @@ const mask: Deep = (c, lv, alt) => {
 };
 
 const fins: Deep = (c, lv, alt) => {
-  const m = METAL[lv - 3], shoe = () => { part(c, 'M-9 -10 C-2 -13 6 -12 9 -8 C17 -6 24 -5 25 -1 L24 9 H-9 C-11 3 -11 -4 -9 -10 Z', m.dark, m, 4); bolts(c, [[-5, -5], [4, -6], [17, 0]], 1.2); };
+  const m = worn, shoe = () => { part(c, 'M-9 -10 C-2 -13 6 -12 9 -8 C17 -6 24 -5 25 -1 L24 9 H-9 C-11 3 -11 -4 -9 -10 Z', m.dark, m, 4); bolts(c, [[-5, -5], [4, -6], [17, 0]], 1.2); };
   const blade = (svg: string, hex = m.main) => part(c, svg, hex, m, 5);
   if (lv === 3) { blade(alt ? 'M8 -5 C28 -12 44 -16 66 -18 C60 -8 62 0 70 9 C46 6 28 9 8 9 Z' : 'M8 -6 C24 -8 40 -11 58 -14 L64 -9 L66 3 L60 11 C42 10 24 10 8 9 Z', alt ? '#4A565A' : m.main); c.drawPath(shape('M14 -2 L60 -9 M14 3 L62 1 M14 7 L60 7'), line('#0B1215', 1.6)); }
   if (lv === 4) { blade('M8 -5 C26 -9 46 -13 72 -17 L74 -8 L20 1 Z'); blade('M8 9 C28 10 48 10 74 9 L72 0 L20 2 Z', alt ? m.dark : m.main); if (alt) glowLine(c, 'M22 -4 L70 -11 M22 5 L70 5', m, 1.2); else c.drawPath(shape('M16 -3 L68 -12 M16 6 L68 5'), line('#0B1215', 1.4)); }
@@ -65,7 +73,7 @@ const fins: Deep = (c, lv, alt) => {
 };
 
 const light: Deep = (c, lv, alt) => {
-  const m = METAL[lv - 3], warm = ['#FFF9E2', '#F6F0D8', '#FFF0C0', '#FFE2B0'][lv - 3];
+  const m = worn, warm = ['#FFF9E2', '#F6F0D8', '#FFF0C0', '#FFE2B0'][lv - 3];
   const bulb = (x: number, y: number, r: number) => { c.drawCircle(x, y, r * 2.2, radial(x, y, r * 2.2, [`${m.glow}AA`, `${m.glow}00`])); c.drawCircle(x, y, r * 1.3, fill('#05080A')); c.drawCircle(x, y, r * 1.12, fill('#8D9A9B')); c.drawCircle(x, y, r, radial(x, y, r, ['#FFFFFF', warm, m.glow])); };
   if (alt) { // worn on the chest
     if (lv === 3) { part(c, 'M-11 -7 H7 L10 -4 V6 L7 9 H-11 Z', m.main, m, 3); bulb(3, 1, 5); }
@@ -83,7 +91,7 @@ const light: Deep = (c, lv, alt) => {
 };
 
 const weapon: Deep = (c, lv, alt) => {
-  const m = METAL[lv - 3], shaft = (y0: number, y1: number, w = 4) => { c.drawPath(shape(`M0 ${y0} V${y1}`), line('#0B1012', w + 1.6)); c.drawPath(shape(`M0 ${y0} V${y1}`), line(m.main, w)); c.drawPath(shape(`M-0.9 ${y0 - 2} V${y1 + 2}`), line(m.light, 0.8, 0.7)); };
+  const m = worn, shaft = (y0: number, y1: number, w = 4) => { c.drawPath(shape(`M0 ${y0} V${y1}`), line('#0B1012', w + 1.6)); c.drawPath(shape(`M0 ${y0} V${y1}`), line(m.main, w)); c.drawPath(shape(`M-0.9 ${y0 - 2} V${y1 + 2}`), line(m.light, 0.8, 0.7)); };
   const grip = () => { c.drawPath(shape('M0 -6 V9'), line('#1A1310', 5.6)); c.drawPath(shape('M-2.6 -4 L2.6 -2 M-2.6 0 L2.6 2 M-2.6 4 L2.6 6'), line('#7A6048', 1)); };
   const tip = (y: number, k = 1) => part(c, `M0 ${y - 20 * k} L${5 * k} ${y} L${2 * k} ${y - 2} V${y + 8} H${-2 * k} V${y - 2} L${-5 * k} ${y} Z`, '#A9B6B8', m, 2.4);
   if (lv < 5) { // guns: long barrel, handle, a loaded spear
@@ -100,7 +108,7 @@ const weapon: Deep = (c, lv, alt) => {
 };
 
 const buoyancy: Deep = (c, lv, alt) => {
-  const m = METAL[lv - 3], cloth = lv === 3 && !alt ? '#2B3E4A' : m.dark;
+  const m = worn, cloth = lv === 3 && !alt ? '#2B3E4A' : m.dark;
   const straps = () => { c.drawPath(shape('M-14 -46 C-17 -34 -16 -16 -13 0 M13 -46 C18 -34 17 -16 13 0'), line('#0B1012', 6)); c.drawPath(shape('M-14.8 -46 C-17.8 -34 -16.8 -16 -13.8 0 M12.2 -46 C17.2 -34 16.2 -16 12.2 0'), line(m.main, 2)); };
   const half = (w: number) => { part(c, `M${-20 - w} -30 C${-21 - w} -41 -16 -48 -9 -48 C-6 -40 -5 -28 -5 -16 L-5 1 C-9 4 -14 3 ${-16 - w} -2 C${-18 - w} -10 ${-20 - w} -20 ${-20 - w} -30 Z`, cloth, m, 5); part(c, `M10 -48 C17 -47 ${22 + w} -40 ${21 + w} -28 C20 -16 18 -8 ${16 + w} -1 C14 4 10 4 7 1 L7 -18 C8 -30 9 -40 10 -48 Z`, cloth, m, 5, 8); };
   const buckle = (y: number) => { c.drawPath(shape(`M-6 ${y} H8`), line('#0B1012', 4)); c.drawRRect(round(-1.4, y - 2.8, 5.6, 5.6, 0.8), fill('#A9B6B8')); };
@@ -113,7 +121,7 @@ const buoyancy: Deep = (c, lv, alt) => {
 };
 
 const bag: Deep = (c, lv, alt) => {
-  const m = METAL[lv - 3];
+  const m = worn;
   if (lv === 3 && !alt) { part(c, 'M-12 -8 C-17 6 -15 20 -5 29 H5 C15 20 17 6 12 -8 C6 -14 -6 -14 -12 -8 Z', '#8E5A2A', m, 6); c.drawPath(shape('M-13 -6 C-4 -2 4 -2 13 -6 M-4 -12 V29 M4 -12 V29'), line('#1A1008', 1.6)); c.drawPath(shape('M-9 -8 C-6 -15 6 -15 9 -8'), line('#7C898B', 2.2)); return; }
   if (lv === 3) { part(c, 'M-13 -10 H13 V-4 H-13 Z M-13 21 H13 V27 H-13 Z', m.main, m, 3); c.drawPath(shape('M-11 -4 H11 V21 H-11 Z'), fill('#0B1216', 0.8)); for (let i = 0; i < 6; i++) c.drawPath(shape(`M-11 ${-3 + i * 4.4} C-4 ${1 + i * 4.4} 4 ${1 + i * 4.4} 11 ${-3 + i * 4.4}`), line(i % 2 ? '#A9987C' : '#6E624A', 2.6)); return; }
   if (lv === 4) { part(c, 'M-15 -8 H15 V27 H-15 Z', alt ? '#4A3626' : m.main, m, 5); c.drawPath(shape(alt ? 'M-15 4 H15 M-8 -8 V27 M8 -8 V27' : 'M-15 2 H15 M-15 14 H15'), line('#07090C', 2.4)); for (const [x, y] of [[-13, -6], [13, -6], [-13, 25], [13, 25]] as const) part(c, `M${x - 3.4} ${y - 3.4} H${x + 3.4} V${y + 3.4} H${x - 3.4} Z`, alt ? '#8A6B36' : STEEL, m, 2); if (alt) { part(c, 'M-4 0 H4 V9 H-4 Z', '#A98A50', m, 2); } else lamp(c, 0, 8, 2.2, m); return; }
@@ -123,7 +131,7 @@ const bag: Deep = (c, lv, alt) => {
 
 const HAND = 'M-5 -5 C-2 -6.4 3 -6.4 5 -4.6 C6.6 1 6.4 7 5 11 C4 15 0.6 16.4 -1.6 14.6 C-3 12.4 -3 9.6 -3.4 7.4 C-6 8.4 -7.6 6.4 -6.8 3.4 C-6.4 0 -6 -3 -5 -5 Z';
 const gloves: Deep = (c, lv, alt) => {
-  const m = METAL[lv - 3]; part(c, HAND, lv === 3 && !alt ? '#6A6234' : m.dark, m, 3.6);
+  const m = worn; part(c, HAND, lv === 3 && !alt ? '#6A6234' : m.dark, m, 3.6);
   if (lv === 3 && alt) c.drawPath(shape('M-4 -2 l2 3 l2 -3 l2 3 l2 -3 M-4 3 l2 3 l2 -3 l2 3 l2 -3 M-2 8 l2 3 l2 -3 l2 3'), line('#A9C4D0', 0.9, 0.8));
   if (lv === 3 && !alt) c.drawPath(shape('M-5 -2 L5 6 M-5 3 L4 11 M5 -4 L-5 5 M5 2 L-3 10'), line('#1E1C0C', 0.7, 0.8));
   if (lv > 3) for (const y of alt || lv > 4 ? [-2, 2.6, 7] : [0]) part(c, `M-5.8 ${y} L6.2 ${y - 0.8} L5.8 ${y + 4.4} L-4.4 ${y + 4.6} Z`, m.main, m, 2.4, y + 5);
@@ -133,29 +141,31 @@ const gloves: Deep = (c, lv, alt) => {
 };
 
 const computer: Deep = (c, lv, alt) => {
-  const m = METAL[lv - 3];
+  const m = worn;
   if (alt) { c.drawRRect(round(-7.4, -2.8, 14.8, 5.6, 1), fill('#101619')); part(c, lv % 2 ? 'M-6 -4 L-4 -6 H4 L6 -4 V4 L4 6 H-4 L-6 4 Z' : 'M0 -6.4 L6 -2 L4 5 H-4 L-6 -2 Z', m.main, m, 2.4); c.drawCircle(0, 0, 3.6, fill('#05080A')); glowLine(c, ['M-2 0 H2 M0 -2 V2', 'M-2.4 0 A2.4 2.4 0 0 1 2.4 0 M0 0 L1.6 -1.6', 'M-2 1.4 L0 -2 L2 1.4 Z', 'M0 -2.4 V2.4 M-2.2 -1 L2.2 1 M2.2 -1 L-2.2 1'][lv - 3], m, 0.8); return; }
   part(c, lv > 4 ? 'M-8 -9 L-4 -12 H4 L8 -9 V8 L5 12 H-5 L-8 8 Z' : 'M-7 -10 H7 L8 -7 V8 L5 11 H-5 L-8 8 V-7 Z', m.dark, m, 3); c.drawRRect(round(-5.4, -7.6, 10.8, 13, 0.8), fill('#05090B')); glowLine(c, ['M-3 -4 H2 M-3 -1 H3 M-3 2 H0', 'M-4 3 A4.4 4.4 0 0 1 4 3 M-2 3 A2.2 2.2 0 0 1 2 3 M0 3 L3 -3', 'M-3.6 -4.6 L0 -1 L3.6 -4.6 M-3.6 2.6 L0 -1 L3.6 2.6', 'M-3.6 -1 C-2 -5 2 -5 3.6 -1 C2 3 -2 3 -3.6 -1 M0 -2.4 V0.4'][lv - 3], m, 1); c.drawCircle(0, 8.4, 1, fill(m.glow));
 };
 
-export const DEEP: Record<Exclude<Slot, 'suit'>, Deep> = { breathing, mask, fins, light, weapon, buoyancy, bag, gloves, computer };
+const PIECES: Record<Exclude<Slot, 'suit'>, Deep> = { breathing, mask, fins, light, weapon, buoyancy, bag, gloves, computer };
+export const DEEP = Object.fromEntries(Object.entries(PIECES).map(([slot, draw]) => [slot, (c, lv, alt) => { worn = METAL[lv - 3]; draw(c, shapeOf(lv), !!alt !== swapped(slot as Slot, lv)); }] as [string, Deep])) as typeof PIECES;
 /** Middle and size of each picture in the shop, first and second item. */
 export const DEEP_AT: Record<Exclude<Slot, 'suit'>, [[number, number, number], [number, number, number]]> = {
   breathing: [[0, -2, 1.35], [0, -2, 1.35]], mask: [[2, 6, 0.86], [2, 0, 0.8]], fins: [[34, -3, 0.98], [34, -4, 0.96]], light: [[0, 42, 0.76], [0, 0, 3.1]],
   weapon: [[0, -20, 0.6], [3, -22, 0.62]], buoyancy: [[0, -22, 1.55], [0, -20, 1.45]], bag: [[0, 8, 2], [0, 8, 1.95]], gloves: [[0, 1, 2.6], [0, 1, 2.6]], computer: [[0, 0, 3.4], [0, 0, 5]],
 };
 
-/** What makes the body armor of suits 3 to 6 different from each other: drawn over the chest plates. */
-export function suitChest(c: SkCanvas, lv: number) {
-  const m = METAL[lv - 3];
+/** What makes the body armor of suits 3 to 9 different from each other: drawn over the chest plates. */
+export function suitChest(c: SkCanvas, level: number) {
+  const m = METAL[level - 3], lv = shapeOf(level);
+  if (level === 9) glowLine(c, 'M-12 -8 L0 -14 L13 -8', m, 1.6);
   if (lv === 3) { c.drawPath(shape('M-17 -32 C-6 -28 10 -28 19 -32'), line(m.glow, 1.4, 0.7)); return; }
   if (lv === 4) { part(c, 'M-10 -47 C-4 -42 7 -42 12 -47 L14 -41 C6 -36 -6 -36 -13 -41 Z', m.main, m, 3); lamp(c, 9, -30, 2.2, m); return; }
   part(c, 'M-15 -50 C-6 -44 8 -44 16 -50 L19 -41 C8 -34 -8 -34 -18 -41 Z', lv === 6 ? m.dark : m.main, m, 4);
   if (lv === 5) { c.drawCircle(3, -26, 8, fill('#05080A')); c.drawCircle(3, -26, 6.4, line(m.main, 2.4)); lamp(c, 3, -26, 3, m); } else { lamp(c, 2, -26, 4.6, m); glowLine(c, 'M-14 -34 L-3 -29 M17 -35 L8 -29 M-10 -18 L-2 -22 M12 -18 L7 -22', m, 1.5); }
 }
 /** Shoulders of the two heaviest suits. */
-export function suitShoulder(c: SkCanvas, lv: number) {
-  const m = METAL[lv - 3];
+export function suitShoulder(c: SkCanvas, level: number) {
+  const m = METAL[level - 3], lv = shapeOf(level);
   if (lv < 5) return;
   part(c, 'M-12 -4 C-14 -14 -6 -16 0 -16 C7 -16 14 -13 12 -3 C8 4 -8 4 -12 -4 Z', m.main, m, 5);
   if (lv === 6) { part(c, 'M-9 -11 L-14 -16 L-5 -15 Z M0 -15 L4 -16 L8 -13 Z', m.light, m, 2); glowLine(c, 'M-8 -4 C-3 0 4 0 9 -4', m, 1.3); } else bolts(c, [[-7, -9], [0, -11], [7, -9]], 1.2);
