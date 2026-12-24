@@ -21,17 +21,24 @@
       font-family: 'Barlow Condensed', system-ui, sans-serif; color: #D8D3C4; }
     input { -webkit-user-select: text; user-select: text; outline: none; }
     #root { display: flex; flex: 1; height: 100%; }
-    #loading, #turn { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 30px; text-align: center; font-size: 26px; font-weight: 700; letter-spacing: 6px; text-transform: uppercase; }
+    #loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 30px; text-align: center; font-size: 26px; font-weight: 700; letter-spacing: 6px; text-transform: uppercase; }
     #root:not(:empty) ~ #loading { display: none; }
-    #turn { display: none; background: #0A1218; z-index: 99; }
-    @media (orientation: landscape) and (max-height: 500px) { #turn { display: flex; } }
+    /* The game is always wide. iPhones do not let a website turn the screen, so while the phone is held upright the page itself is turned.
+       ui/screen.ts reads these four numbers and turns touches the same way. */
+    :root { --top: env(safe-area-inset-top, 0px); --right: env(safe-area-inset-right, 0px); --bottom: env(safe-area-inset-bottom, 0px); --left: env(safe-area-inset-left, 0px); }
+    @media (orientation: portrait) {
+      :root { --top: env(safe-area-inset-right, 0px); --right: env(safe-area-inset-bottom, 0px); --bottom: env(safe-area-inset-left, 0px); --left: env(safe-area-inset-top, 0px); }
+      body { inset: auto; top: 0; left: 100%; width: 100vh; width: 100dvh; height: 100vw; transform-origin: 0 0; transform: rotate(90deg); }
+      body * { touch-action: none !important; } /* lists are scrolled by ui/screen.ts */
+    }
+    .glow { position: absolute; inset: -4px; border: 3px solid #F2B45A; border-radius: 6px; pointer-events: none; z-index: 9; animation: glow 0.9s ease-in-out infinite alternate; }
+    @keyframes glow { from { opacity: 1; } to { opacity: 0.25; } }
   </style>
 </head>
 <body>
   <noscript>Kal Dive needs JavaScript.</noscript>
   <div id="root"></div>
   <div id="loading">Kal Dive</div>
-  <div id="turn">Turn your phone upright to dive</div>
-<script src="/kal-dive/_expo/static/js/web/index-3003d33ac737fdc8b28c891a868f2414.js" defer></script>
+<script src="/kal-dive/_expo/static/js/web/index-aea4da3c98a88032f272e9adef64352b.js" defer></script>
 </body>
 </html>

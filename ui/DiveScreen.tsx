@@ -1,14 +1,12 @@
 import * as Haptics from 'expo-haptics';
 import { memo, useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { AppState, BackHandler, Pressable, StyleSheet, useWindowDimensions, View, type ViewStyle } from 'react-native';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import { AppState, BackHandler, Pressable, StyleSheet, View, type PointerEvent, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { drawDive, freeView, newView, warmUp } from '../art/ocean';
 import { itemOf, RARITY, type GearPiece } from '../data/gear';
 import type { Look } from '../data/looks';
 import { LOOT_BY_ID, LOOT_RARITY } from '../data/loot';
-import { VIEW_WIDTH } from '../data/tuning';
+import { VIEW_HEIGHT } from '../data/tuning';
 import { BOSS, FOE } from '../data/foes';
 import { DRAWINGS } from '../data/quests';
 import { SUPPLIES } from '../data/supplies';
@@ -16,14 +14,17 @@ import { darkAt, ZONES } from '../data/zones';
 import { CAVES, depthOf, makeDive, rescue, step, useKit as spendKit, wayHome, type Dive, type DiveEvent } from '../game/dive';
 import { perksOf, storyNow } from '../game/quests';
 import { ownedGear, type Save } from '../game/save';
-import { Animated2D, Button, C, Coins, GearIcon, Icon, Sheet, sharpness, SupplyIcon, T } from './kit';
+import { DIVE_LESSONS, mayGoHome, protect } from '../game/tutor';
+import { Animated2D, Button, C, Coins, GearIcon, Glow, Glowing, Icon, Sheet, sharpness, SupplyIcon, T } from './kit';
+import { fingerAt, useScreen } from './screen';
 import { Settings } from './Settings';
 import { setMood, sfx, sleepSound, wakeSound, type Sfx } from './sound';
 
-const STICK = 56; // how far the joystick moves
+const STICK = 48; // how far the joystick moves
+const BASE = 62; // half the size of its ring
 
 /** Image sharpness of the dive: at most 2 pixels per point. */
-export const diveRes = (width: number) => (width / VIEW_WIDTH) * sharpness(2);
+export const diveRes = (height: number) => (height / VIEW_HEIGHT) * sharpness(2);
 
 interface Toast { text: string; color: string; big?: boolean; long?: boolean; gear?: GearPiece }
 
@@ -108,11 +109,10 @@ const CoinChip = memo(function CoinChip({ n }: { n: number }) {
 });
 
 /** Everything on screen that depends on the dive. Compared field by field, and only redrawn when one changed. */
-interface Shown { hp: number; hpPart: number; air: number; airPart: number; depth: string; deep: boolean; angle: number | null; bag: number; coins: number; zone: string; home: boolean; hint: string; kit: number; boss: string; bossPart: number; key: boolean; busy: string }
+interface Shown { hp: number; hpPart: number; air: number; airPart: number; depth: string; deep: boolean; angle: number | null; bag: number; coins: number; zone: string; home: boolean; kit: number; boss: string; bossPart: number; key: boolean; busy: string }
 
 function shownNow(d: Dive, save: Save): Shown {
   const depth = depthOf(d);
-  const full = d.bag.length >= d.bagMax;
   let angle: number | null = null;
   if (save.gear.computer > 1) { // arrow toward the nearest way home, or out of the cave
     const to = wayHome(d);
@@ -126,20 +126,15 @@ function shownNow(d: Dive, save: Save): Shown {
     busy: d.repel > 0 ? `Repellent ${Math.ceil(d.repel)} s` : d.flare > 0 ? `Flare ${Math.ceil(d.flare)} s` : '',
     zone: !d.cave && d.zone >= 0 && d.t - (zoneSince.get(d) ?? 0) < 3 ? ZONES[d.zone].name : '',
     home: d.canGoHome,
-    hint: save.dives > 0 || d.canGoHome ? ''
-      : d.t < 6 && !d.left ? 'Hold and drag anywhere to swim'
-        : full ? 'Your bag is full. Swim back up to the surface'
-          : d.bag.length === 0 ? 'Swim into treasure to take it. Watch your air'
-            : 'Swim up to the surface to go home and keep your loot',
   };
 }
 
 /** When the diver came into the zone they are in, for showing its name. */
 const zoneSince = new WeakMap<Dive, number>();
 
-const Hud = memo(function Hud({ dive, save, update, onPause, onHome }: { dive: Dive; save: Save; update: RefObject<() => void>; onPause: () => void; onHome: () => void }) {
+const Hud = memo(function Hud({ dive, save, lesson, update, onPause, onHome }: { dive: Dive; save: Save; lesson: number | null; update: RefObject<() => void>; onPause: () => void; onHome: () => void }) {
   const quest = storyNow(save);
-  const inset = useSafeAreaInsets();
+  const { inset } = useScreen();
   const [now, setNow] = useState(() => shownNow(dive, save));
   useEffect(() => {
     update.current = () => setNow((old) => {
@@ -149,58 +144,60 @@ const Hud = memo(function Hud({ dive, save, update, onPause, onHome }: { dive: D
   }, [update, dive, save]);
   return (
     <>
-      <View pointerEvents="box-none" style={[s.top, { top: inset.top + 8 }]}>
-        <View pointerEvents="none" style={[s.panel, { flex: 1 }]}>
+      <View pointerEvents="none" style={[s.corner, { top: inset.top + 8, left: inset.left + 10 }]}>
+        <View style={s.panel}>
           <Bar icon="heart" color="#A83A34" value={now.hp} part={now.hpPart} max={dive.maxHp} />
           <Bar icon="air" color={now.air < dive.maxAir * 0.3 ? '#D08A2E' : '#5E9AA6'} value={now.air} part={now.airPart} max={dive.maxAir} />
+          <Glow name="bars" />
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Pause" hitSlop={10} onPress={onPause} style={s.pause}>
-          <Icon name="pause" size={26} color={C.ink} />
-        </Pressable>
-      </View>
-      <View pointerEvents="none" style={[s.info, { top: inset.top + 82 }]}>
+        <View style={s.info}>
         <View style={s.chip}>
           <T bold size={17} color={now.deep ? C.red : C.ink}>{now.depth}</T>
           {now.angle !== null && <View style={{ transform: [{ rotate: `${now.angle}deg` }] }}><Icon name="arrow" size={20} color={C.gold} /></View>}
         </View>
-        <BagChip n={now.bag} max={dive.bagMax} />
+        <View><BagChip n={now.bag} max={dive.bagMax} /><Glow name="bag" /></View>
         <CoinChip n={now.coins} />
         {now.key && <View style={s.chip}><T bold size={15} color={C.gold}>Key</T></View>}
         {now.busy !== '' && <View style={s.chip}><T bold size={15} color={C.good}>{now.busy}</T></View>}
+        </View>
+        {quest && lesson === null && <View style={s.quest}><T size={13} bold color="#E9C48C" lines={1}>{quest.goal}</T></View>}
       </View>
-      {quest && now.boss === '' && <View pointerEvents="none" style={[s.quest, { top: inset.top + 121 }]}><T size={13} bold color="#E9C48C" lines={1}>{quest.goal}</T></View>}
+      <Pressable accessibilityRole="button" accessibilityLabel="Pause and settings" hitSlop={10} onPress={onPause} style={[s.pause, { top: inset.top + 8, right: inset.right + 10 }]}>
+        <Icon name="gear" size={28} color={C.ink} />
+      </Pressable>
       {now.boss !== '' && (
-        <View pointerEvents="none" style={[s.boss, { top: inset.top + 122 }]}>
+        <View pointerEvents="none" style={[s.boss, { top: inset.top + 8 }]}>
           <T bold caps size={14} color="#F0B0A0">{now.boss}</T>
           <View style={[s.bar, { flexGrow: 0, flexShrink: 0, flexBasis: 11, alignSelf: 'stretch' }]}><View style={[s.barFill, { backgroundColor: '#C2503A', width: `${now.bossPart}%` }]} /></View>
         </View>
       )}
-      <View pointerEvents="none" style={[s.middle, { top: inset.top + 250 }]}>
-        <View style={fade(now.zone !== '', 800)}><T bold caps size={30} color={C.ink} style={s.zone}>{ZONES[Math.max(0, dive.zone)].name}</T></View>
+      <View pointerEvents="none" style={[s.middle, { top: '64%', left: '20%', right: '20%' }]}>
+        <View style={fade(now.zone !== '', 800)}><T bold caps size={26} color={C.ink} style={s.zone}>{ZONES[Math.max(0, dive.zone)].name}</T></View>
       </View>
-      <Fight dive={dive} left={now.kit} lefty={save.lefty} bottom={inset.bottom} />
-      <View pointerEvents="box-none" style={[s.bottom, save.lefty ? { left: 132, right: 14 } : { left: 14, right: 132 }, { bottom: inset.bottom + 26 }]}>
-        {now.hint !== '' && <View pointerEvents="none" style={s.hint}><T bold color={C.ink} style={{ textAlign: 'center' }}>{now.hint}</T></View>}
-        {now.home && <Button kind="main" size={20} title="Go home" style={s.home} onPress={onHome} />}
+      <Fight dive={dive} left={now.kit} lefty={save.lefty} />
+      <View pointerEvents="box-none" style={[s.bottom, { bottom: inset.bottom + 14 }]}>
+        {now.home && (lesson === null || mayGoHome(lesson)) && <Button kind="main" size={20} glow="home" title="Go home" style={s.home} onPress={onHome} />}
       </View>
     </>
   );
 });
 
 /** The round attack button and, over it, the small button for the supply taken along. */
-const Fight = memo(function Fight({ dive, left, lefty, bottom }: { dive: Dive; left: number; lefty: boolean; bottom: number }) {
+const Fight = memo(function Fight({ dive, left, lefty }: { dive: Dive; left: number; lefty: boolean }) {
   const [down, setDown] = useState(false);
   // Real finger events, because the other thumb is on the joystick at the same time
   const press = (on: boolean) => { dive.fire = on; setDown(on); if (on) wakeSound(); };
-  const edge = lefty ? { left: 18 } : { right: 18 };
+  const { inset } = useScreen();
+  const edge = (far: number) => (lefty ? { left: inset.left + far } : { right: inset.right + far });
   return (
     <>
       <View accessible accessibilityRole="button" accessibilityLabel="Attack" onPointerDown={() => press(true)} onPointerUp={() => press(false)} onPointerCancel={() => press(false)} onPointerLeave={() => press(false)}
-        style={[s.attack, edge, { bottom: bottom + 34, backgroundColor: down ? '#D8703C' : '#B5532AE6', transform: [{ scale: down ? 0.94 : 1 }] }, HANDS_OFF]}>
+        style={[s.attack, edge(22), { bottom: inset.bottom + 24, backgroundColor: down ? '#D8703C' : '#B5532AE6', transform: [{ scale: down ? 0.94 : 1 }] }, HANDS_OFF]}>
         <Icon name="attack" size={50} color="#FFF6EA" />
+        <Glow name="attack" />
       </View>
       {dive.kit && (
-        <View accessible accessibilityRole="button" accessibilityLabel={`Use ${SUPPLIES[dive.kit].name}, ${left} left`} onPointerDown={() => spendKit(dive)} style={[s.kit, edge, { bottom: bottom + 142, opacity: left > 0 ? 1 : 0.35 }, HANDS_OFF]}>
+        <View accessible accessibilityRole="button" accessibilityLabel={`Use ${SUPPLIES[dive.kit].name}, ${left} left`} onPointerDown={() => spendKit(dive)} style={[s.kit, edge(132), { bottom: inset.bottom + 24, opacity: left > 0 ? 1 : 0.35 }, HANDS_OFF]}>
           <SupplyIcon id={dive.kit} size={42} />
           <View style={s.kitCount}><T bold size={12} color={C.page}>{left}</T></View>
         </View>
@@ -208,6 +205,7 @@ const Fight = memo(function Fight({ dive, left, lefty, bottom }: { dive: Dive; l
     </>
   );
 });
+const NO_GLOW: string[] = [];
 const HANDS_OFF = { touchAction: 'none', userSelect: 'none', cursor: 'pointer' } as unknown as ViewStyle;
 
 const EVENT_SOUND: Partial<Record<DiveEvent['type'], Sfx>> = {
@@ -216,11 +214,12 @@ const EVENT_SOUND: Partial<Record<DiveEvent['type'], Sfx>> = {
 };
 
 export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: Look; setSave: (s: Save) => void; onEnd: (d: Dive) => void }) {
-  const inset = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { width, height, inset } = useScreen();
+  const teaching = save.tutor === 'dive';
+  const [lesson, setLesson] = useState(0);
   // Everything heavy happens here, before the dive clock starts
-  const [dive] = useState(() => makeDive(save.gear, save.startFrom, save.checkpoints, save.found, Math.random, ownedGear(save), { perks: perksOf(save), kit: save.kit, kitLeft: save.kit ? save.supplies[save.kit] ?? 0 : 0, reel: save.reel }));
-  const [view] = useState(() => newView(dive, look, diveRes(width)));
+  const [dive] = useState(() => makeDive(save.gear, teaching ? 0 : save.startFrom, save.checkpoints, save.found, Math.random, ownedGear(save), { perks: perksOf(save), kit: save.kit, kitLeft: save.kit ? save.supplies[save.kit] ?? 0 : 0, reel: save.reel }));
+  const [view] = useState(() => newView(dive, look, diveRes(height)));
   useEffect(() => () => freeView(view), [view]);
   if (process.env.EXPO_PUBLIC_TEST) (globalThis as { dive?: Dive }).dive = dive; // speed tests only, not in the published game
   const [reward] = useState<Toast>(() => {
@@ -254,6 +253,10 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
   const frame = (dt: number) => {
     if (paused || dive.over) return;
     step(dive, stick.current.x, stick.current.y, dt);
+    if (teaching) {
+      protect(dive, lesson);
+      if (DIVE_LESSONS[lesson].done?.(dive)) { setLesson(lesson + 1); sfx('coin'); }
+    }
     if (dive.events.length > 0) {
       for (const e of dive.events) {
         const next = eventToast(e, dive), noise = EVENT_SOUND[e.type];
@@ -287,30 +290,39 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
     return () => { back.remove(); app.remove(); };
   }, []);
 
-  // Floating joystick: it appears wherever the thumb lands
-  const baseX = useSharedValue(0), baseY = useSharedValue(0), knobX = useSharedValue(0), knobY = useSharedValue(0), shown = useSharedValue(0);
-  const pan = usePanGesture({
-    runOnJS: true,
-    minDistance: 0,
-    maxPointers: 1,
-    onBegin: (e) => { baseX.value = e.x; baseY.value = e.y; knobX.value = 0; knobY.value = 0; shown.value = 1; },
-    onUpdate: (e) => {
-      const len = Math.hypot(e.translationX, e.translationY) || 1;
-      const k = Math.min(1, STICK / len);
-      knobX.value = e.translationX * k;
-      knobY.value = e.translationY * k;
-      const dead = len < 6 ? 0 : 1;
-      stick.current = { x: (dead * e.translationX * k) / STICK, y: (dead * e.translationY * k) / STICK };
+  // The joystick rests in its corner. A thumb that lands beside it brings it along, until it lets go.
+  const rest = { x: save.lefty ? width - inset.right - 100 : inset.left + 100, y: height - inset.bottom - 86 };
+  const base = useRef(rest), finger = useRef<number | null>(null);
+  const baseX = useSharedValue(rest.x), baseY = useSharedValue(rest.y), knobX = useSharedValue(0), knobY = useSharedValue(0), shown = useSharedValue(0.6);
+  const place = (x: number, y: number) => { base.current = { x, y }; baseX.value = x; baseY.value = y; };
+  const release = () => { finger.current = null; stick.current = { x: 0, y: 0 }; knobX.value = knobY.value = 0; shown.value = 0.6; place(rest.x, rest.y); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the corner itself moves (phone turned, or sides swapped)
+  useEffect(release, [rest.x, rest.y]);
+  const drag = (p: { x: number; y: number }) => {
+    const dx = p.x - base.current.x, dy = p.y - base.current.y, len = Math.hypot(dx, dy) || 1, k = Math.min(1, STICK / len);
+    knobX.value = dx * k;
+    knobY.value = dy * k;
+    stick.current = len < 6 ? { x: 0, y: 0 } : { x: (dx * k) / STICK, y: (dy * k) / STICK };
+  };
+  const touch = {
+    onPointerDown: (e: PointerEvent) => {
+      if (finger.current !== null) return;
+      finger.current = e.nativeEvent.pointerId as number;
+      (e.target as unknown as Element).setPointerCapture(finger.current); // a mouse may leave this half of the screen
+      const p = fingerAt(e.nativeEvent);
+      if (Math.hypot(p.x - rest.x, p.y - rest.y) > BASE) place(p.x, p.y);
+      shown.value = 1;
+      drag(p);
     },
-    onFinalize: () => { shown.value = 0; stick.current = { x: 0, y: 0 }; },
-  });
-  const baseStyle = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ translateX: baseX.value - 62 }, { translateY: baseY.value - 62 }] }));
+    onPointerMove: (e: PointerEvent) => { if (e.nativeEvent.pointerId === finger.current) drag(fingerAt(e.nativeEvent)); },
+    onPointerUp: (e: PointerEvent) => { if (e.nativeEvent.pointerId === finger.current) release(); },
+    onPointerCancel: (e: PointerEvent) => { if (e.nativeEvent.pointerId === finger.current) release(); },
+  };
+  const baseStyle = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ translateX: baseX.value - BASE }, { translateY: baseY.value - BASE }] }));
   const knobStyle = useAnimatedStyle(() => ({ transform: [{ translateX: knobX.value }, { translateY: knobY.value }] }));
 
   return (
     <View style={{ flex: 1, backgroundColor: '#0A1A22' }}>
-      <GestureDetector gesture={pan}>
-        <View style={StyleSheet.absoluteFill} collapsable={false}>
           <Animated2D width={width} height={height} sharp={sharpness(2)} opaque draw={(ctx, dt) => {
           // The dive clock starts once the graphics chip has seen everything and runs calmly (at most about 1 second)
           const g = warm.current;
@@ -321,14 +333,25 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
           } else frame(dt);
           drawDive(ctx, dive, view, width, height, paused ? 0 : dt);
         }} />
-          <Animated.View pointerEvents="none" style={[s.stickBase, baseStyle]}>
-            <Animated.View style={[s.stickKnob, knobStyle]} />
-          </Animated.View>
-        </View>
-      </GestureDetector>
+      <Glowing.Provider value={teaching ? DIVE_LESSONS[lesson].glow : NO_GLOW}>
+      <View {...touch} accessibilityLabel="Joystick" style={[s.half, save.lefty ? { right: 0 } : { left: 0 }, HANDS_OFF]} />
+      <Animated.View pointerEvents="none" style={[s.stickBase, baseStyle]}>
+        <Animated.View style={[s.stickKnob, knobStyle]} />
+        <Glow name="stick" />
+      </Animated.View>
 
-      <Hud dive={dive} save={save} update={updateHud} onPause={pause} onHome={home} />
-      <View pointerEvents="none" style={[s.middle, { top: inset.top + 162 }]}><Messages show={showToast} first={reward} /></View>
+      <Hud lesson={teaching ? lesson : null} dive={dive} save={save} update={updateHud} onPause={pause} onHome={home} />
+      <View pointerEvents="none" style={[s.middle, { top: inset.top + (teaching ? 92 : 56) }]}><Messages show={showToast} first={reward} /></View>
+      {teaching && (
+        <View pointerEvents="box-none" style={{ position: 'absolute', top: inset.top + 8, left: inset.left + 256, right: inset.right + 74 }}>
+          <View style={s.lesson}>
+            <T bold size={16} style={{ flex: 1 }}>{DIVE_LESSONS[lesson].text}</T>
+            {DIVE_LESSONS[lesson].ok ? <Button kind="main" size={14} title={DIVE_LESSONS[lesson].ok!} onPress={() => setLesson(lesson + 1)} />
+              : <Button size={12} title="Skip" onPress={() => setSave({ ...save, tutor: 'done' })} />}
+          </View>
+        </View>
+      )}
+      </Glowing.Provider>
       {/* The reward picture is made now, unseen, so opening the chest does not have to wait for it */}
       {reward.gear && <View pointerEvents="none" style={{ position: 'absolute', opacity: 0 }}><GearIcon {...reward.gear} size={64} /></View>}
 
@@ -347,24 +370,25 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
 
 const glass = '#0A1218C4', edge = '#4A5D66';
 const s = StyleSheet.create({
-  top: { position: 'absolute', left: 10, right: 10, flexDirection: 'row', gap: 8 },
-  panel: { backgroundColor: glass, borderRadius: 4, borderWidth: 1, borderColor: edge, paddingHorizontal: 10, paddingVertical: 7, gap: 5 },
+  half: { position: 'absolute', top: 0, bottom: 0, width: '50%' },
+  corner: { position: 'absolute', width: 290, gap: 6 },
+  panel: { width: 236, backgroundColor: glass, borderRadius: 4, borderWidth: 1, borderColor: edge, paddingHorizontal: 10, paddingVertical: 7, gap: 5 },
   barRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   bar: { flex: 1, height: 12, borderRadius: 1, borderWidth: 1, borderColor: '#6E7B80', backgroundColor: '#04080B', overflow: 'hidden' },
   barFill: { height: '100%' },
-  pause: { width: 54, height: 54, borderRadius: 4, borderWidth: 1, borderColor: edge, backgroundColor: glass, alignItems: 'center', justifyContent: 'center' },
-  info: { position: 'absolute', left: 10, right: 10, flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
+  pause: { position: 'absolute', width: 54, height: 54, borderRadius: 4, borderWidth: 1, borderColor: edge, backgroundColor: glass, alignItems: 'center', justifyContent: 'center' },
+  info: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: glass, borderRadius: 4, borderWidth: 1, borderColor: edge, paddingHorizontal: 10, height: 34 },
-  middle: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
+  middle: { position: 'absolute', left: '32%', right: '14%', alignItems: 'center' },
   toast: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#0A1218EE', borderRadius: 4, borderWidth: 1.5, paddingHorizontal: 16, paddingVertical: 8 },
   zone: { textAlign: 'center', letterSpacing: 4, textShadowColor: '#04080B', textShadowRadius: 8, textShadowOffset: { width: 0, height: 1 } },
-  bottom: { position: 'absolute', alignItems: 'center' },
-  quest: { position: 'absolute', left: 10, maxWidth: 290, backgroundColor: '#0A1218A0', borderRadius: 3, paddingHorizontal: 9, paddingVertical: 2 },
-  boss: { position: 'absolute', left: 24, right: 24, alignItems: 'center', gap: 3 },
+  bottom: { position: 'absolute', left: '30%', right: '30%', alignItems: 'center' },
+  quest: { alignSelf: 'flex-start', backgroundColor: '#0A1218A0', borderRadius: 3, paddingHorizontal: 9, paddingVertical: 2 },
+  boss: { position: 'absolute', left: '34%', right: '16%', alignItems: 'center', gap: 3 },
   attack: { position: 'absolute', width: 96, height: 96, borderRadius: 48, borderWidth: 2, borderColor: '#E9A27A', alignItems: 'center', justifyContent: 'center' },
   kit: { position: 'absolute', width: 60, height: 60, marginHorizontal: 18, borderRadius: 30, borderWidth: 1.5, borderColor: '#6E7B80', backgroundColor: glass, alignItems: 'center', justifyContent: 'center' },
   kitCount: { position: 'absolute', right: -3, bottom: -3, minWidth: 21, height: 21, borderRadius: 11, backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center' },
-  hint: { backgroundColor: '#0A1218DD', borderRadius: 4, borderWidth: 1, borderColor: edge, paddingHorizontal: 16, paddingVertical: 10 },
+  lesson: { flexDirection: 'row', alignItems: 'center', gap: 12, width: '100%', minHeight: 74, backgroundColor: '#3A2A16F2', borderRadius: 4, borderWidth: 1.5, borderColor: '#C9822F', paddingHorizontal: 12, paddingVertical: 8 },
   home: { minWidth: 170, minHeight: 60 },
   stickBase: { position: 'absolute', left: 0, top: 0, width: 124, height: 124, borderRadius: 62, backgroundColor: '#0A121840', borderWidth: 1.5, borderColor: '#D8D3C480', alignItems: 'center', justifyContent: 'center' },
   stickKnob: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#D8D3C4B0', borderWidth: 1, borderColor: '#0A1218' },

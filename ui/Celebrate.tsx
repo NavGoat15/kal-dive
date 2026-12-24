@@ -33,16 +33,16 @@ export function Celebrate({ moments, onDone }: { moments: Moment[]; onDone: () =
         : ['The end', 'Kal Dive', <Icon key="i" name="Home" size={110} color="#D0A04A" />];
   return (
     <Animated.View entering={FadeIn.duration(250)} style={s.full}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Continue" style={s.page} onPress={() => (i + 1 < moments.length ? setI(i + 1) : onDone())}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Continue" style={[s.page, { flexDirection: 'row', gap: 40 }]} onPress={() => (i + 1 < moments.length ? setI(i + 1) : onDone())}>
         <Animated.View key={`p${i}`} entering={ZoomIn.duration(420)}>{show[2]}</Animated.View>
-        <Animated.View key={`t${i}`} entering={FadeInDown.delay(180).duration(380)} style={{ alignItems: 'center', gap: 6 }}>
+        <Animated.View key={`t${i}`} entering={FadeInDown.delay(180).duration(380)} style={{ alignItems: 'center', gap: 6, flexShrink: 1, maxWidth: 480 }}>
           <T bold caps size={18} color="#E9C48C" style={{ letterSpacing: 5 }}>{show[0]}</T>
           <T bold caps size={34} style={{ textAlign: 'center' }}>{show[1]}</T>
           {m.kind === 'boss' && <T color={C.soft} style={{ textAlign: 'center' }}>You keep its trophy. It can be used to order the next heavy suit.</T>}
           {m.kind === 'level' && <T color={C.soft}>+3 health and one skill point</T>}
-          {m.kind === 'end' && END.map((line) => <T key={line} size={17} style={{ textAlign: 'center', marginTop: 8 }}>{line}</T>)}
+          {m.kind === 'end' && END.map((line) => <T key={line} size={15} style={{ textAlign: 'center', marginTop: 4 }}>{line}</T>)}
+          <T bold color={C.soft} style={{ marginTop: 14 }}>Tap to continue</T>
         </Animated.View>
-        <T bold color={C.soft} style={{ marginTop: 26 }}>Tap to continue</T>
       </Pressable>
     </Animated.View>
   );

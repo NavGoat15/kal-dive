@@ -5,7 +5,7 @@ import { SUIT_SAFE_DEPTH } from '../data/gear';
 import { CHECKPOINTS, ZONES } from '../data/zones';
 import { CAVES } from '../game/dive';
 import type { Save } from '../game/save';
-import { Button, C, FoeIcon, T } from './kit';
+import { Button, C, FoeIcon, Purse, T } from './kit';
 
 const TALL = 212; // height of one zone on the map
 const placeOf = (m: number) => { const z = Math.max(0, ZONES.findIndex((o) => m <= o.to)), { from, to } = ZONES[z]; return (z + (m - from) / (to - from)) * TALL; };
@@ -23,7 +23,7 @@ export function MapPage({ save, setSave, onDive }: { save: Save; setSave: (s: Sa
     );
   };
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, flexDirection: 'row' }}>
       <ScrollView contentContainerStyle={{ height: ZONES.length * TALL + 30 }}>
         <View style={s.rope} />
         {ZONES.map((z, i) => {
@@ -48,7 +48,12 @@ export function MapPage({ save, setSave, onDive }: { save: Save; setSave: (s: Sa
         {deepest > 0 && <View pointerEvents="none" style={[s.deep, { top: placeOf(deepest) - 9 }]}><T bold size={12.5} color={C.page}>Deepest {deepest.toFixed(deepest < 100 ? 1 : 0)} m</T></View>}
         {[0, ...CHECKPOINTS].map(stop)}
       </ScrollView>
-      <View style={s.bottom}><Button kind="main" size={19} title={save.startFrom === 0 ? 'Dive from the surface' : `Dive from ${save.startFrom} m`} onPress={onDive} /></View>
+      <View style={s.side}>
+        <Purse n={save.coins} />
+        <T color={C.soft}>Touch a lit lamp to start your dive there.</T>
+        <View style={{ flex: 1 }} />
+        <Button kind="main" size={19} title={save.startFrom === 0 ? 'Dive from the surface' : `Dive from ${save.startFrom} m`} onPress={onDive} />
+      </View>
     </View>
   );
 }
@@ -64,5 +69,5 @@ const s = StyleSheet.create({
   lamp: { width: 9, height: 9, borderRadius: 5 },
   mark: { position: 'absolute', left: 0, right: 0, height: 22, borderBottomWidth: 1.5, borderStyle: 'dashed', borderColor: '#B5532A', paddingLeft: 16, zIndex: 2 },
   deep: { position: 'absolute', right: 122, backgroundColor: C.ink, paddingHorizontal: 7, paddingVertical: 1, borderRadius: 2, zIndex: 2 },
-  bottom: { padding: 12, paddingHorizontal: 18, borderTopWidth: 1, borderColor: C.line, backgroundColor: C.page },
+  side: { width: 176, padding: 12, gap: 12, borderLeftWidth: 1, borderColor: C.line, backgroundColor: C.page },
 });

@@ -1,26 +1,26 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
-import { BackHandler, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BackHandler, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { warmDive } from './art/ocean';
 import { SUIT_SAFE_DEPTH } from './data/gear';
 import type { Dive } from './game/dive';
 import { collectionMark, dayKey, freshDay, pointsLeft, questsReady } from './game/quests';
 import { finishDive, fromStored, NEW_SAVE, toBuy, toEquip, toSell, type Save } from './game/save';
+import { lessonOn, teach } from './game/tutor';
 import { Celebrate, momentsOf, Opening, type Moment } from './ui/Celebrate';
 import { DiverPage } from './ui/DiverPage';
 import { DiveScreen, diveRes } from './ui/DiveScreen';
 import { Fps } from './ui/Fps';
 import { Home } from './ui/Home';
-import { Button, C, Coins, Icon, Mark, setBigText, Sheet, T, type Page } from './ui/kit';
+import { Button, C, Glow, Glowing, Icon, Mark, setBigText, Sheet, T, type Page } from './ui/kit';
 import { LookEditor } from './ui/LookEditor';
 import { MapPage } from './ui/MapPage';
 import { Market } from './ui/Market';
 import { Quests } from './ui/Quests';
 import { Results } from './ui/Results';
+import { RAIL, useScreen } from './ui/screen';
 import { setAudio, wakeSound } from './ui/sound';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -36,7 +36,7 @@ function Game() {
 }
 
 function Pages({ onFps }: { onFps: (on: boolean) => void }) {
-  const inset = useSafeAreaInsets();
+  const { height, inset } = useScreen();
   const [save, setSaveState] = useState<Save | null>(null);
   const [page, setPage] = useState<Page>('Home');
   const [diveNumber, setDiveNumber] = useState(0); // a new number means a fresh dive
@@ -44,14 +44,15 @@ function Pages({ onFps }: { onFps: (on: boolean) => void }) {
   const [last, setLast] = useState<{ dive: Dive; before: Save } | null>(null);
   const [moments, setMoments] = useState<Moment[]>([]);
   const [loading, setLoading] = useState(false);
-  const { width } = useWindowDimensions();
+  const latest = useRef<Save>(NEW_SAVE);
+  const [tip, setTip] = useState(0); // which of the last tips of the tutorial
   const [asking, setAsking] = useState(false); // the checkpoint is deeper than the suit allows
 
   useEffect(() => {
     (async () => {
       const text = await AsyncStorage.getItem(KEY).catch(() => null);
       try {
-        setSaveState(freshDay(text ? fromStored(JSON.parse(text)) : NEW_SAVE, dayKey()));
+        setSaveState((latest.current = freshDay(text ? fromStored(JSON.parse(text)) : NEW_SAVE, dayKey())));
       } catch {
         await AsyncStorage.setItem(`${KEY}-damaged`, text ?? '').catch(() => {}); // keep the unreadable save, do not destroy it
         setSaveState(NEW_SAVE);
@@ -60,7 +61,7 @@ function Pages({ onFps }: { onFps: (on: boolean) => void }) {
   }, []);
 
   const setSave = useCallback((next: Save) => {
-    const s = freshDay(next, dayKey());
+    const s = (latest.current = teach(latest.current, freshDay(next, dayKey())));
     setSaveState(s);
     AsyncStorage.setItem(KEY, JSON.stringify(s)).catch((e) => console.warn('Could not save the game', e));
   }, []);
@@ -101,11 +102,11 @@ function Pages({ onFps }: { onFps: (on: boolean) => void }) {
     const go = () => { setLoading(false); setDiveNumber((n) => n + 1); setMode('dive'); };
     wakeSound();
     setAsking(false);
-    if (warmDive(diveRes(width))) return go();
+    if (warmDive(diveRes(height))) return go();
     setLoading(true); // not all pictures are drawn yet: show that first, then do the rest
     setTimeout(go, 60);
   };
-  const startDive = () => (save.startFrom > SUIT_SAFE_DEPTH[save.gear.suit] ? setAsking(true) : reallyDive());
+  const startDive = () => (save.tutor !== 'dive' && save.startFrom > SUIT_SAFE_DEPTH[save.gear.suit] ? setAsking(true) : reallyDive());
   const warning = asking && (
     <Sheet title="Too deep for your suit" onClose={() => setAsking(false)}>
       <T style={{ textAlign: 'center' }}>You start at {save.startFrom} m, but the suit you are wearing is only safe down to {SUIT_SAFE_DEPTH[save.gear.suit]} m. The pressure will hurt you right away.</T>
@@ -120,6 +121,14 @@ function Pages({ onFps }: { onFps: (on: boolean) => void }) {
   const show: Moment[] = ending ? [...moments, { kind: 'end', n: 0 }] : moments;
   const big = show.length > 0 && mode !== 'dive' && <Celebrate moments={show} onDone={() => { setMoments([]); if (ending) setSave({ ...save, ended: true }); }} />;
   const go = (p: Page) => { setPage(p); setMode('menu'); };
+  const lesson = lessonOn(save, mode === 'results' ? 'Results' : page, tip);
+  const next = () => { if (save.tutor === 'end' && page === 'Home' && tip < 2) return setTip(tip + 1); setTip(0); setSave({ ...save, tutor: save.tutor === 'buy' ? 'end' : 'done' }); };
+  const coach = lesson && (
+    <View style={[s.coach, { paddingTop: inset.top + 6, paddingRight: inset.right + 12, paddingLeft: mode === 'results' ? inset.left + 16 : 16 }]}>
+      <T bold size={16} style={{ flex: 1 }}>{lesson.text}</T>
+      {lesson.ok ? <Button kind="main" title={lesson.ok} size={14} style={s.coachButton} onPress={next} /> : <Button title="Skip" size={13} style={s.coachButton} onPress={() => setSave({ ...save, tutor: 'done' })} />}
+    </View>
+  );
 
   if (mode === 'dive') {
     return (
@@ -133,58 +142,57 @@ function Pages({ onFps }: { onFps: (on: boolean) => void }) {
     return (
       <Animated.View entering={FadeIn.duration(300)} style={{ flex: 1 }}>
         <StatusBar style="light" />
+        <Glowing.Provider value={lesson?.glow ?? []}>
+        {coach}
         <Results dive={last.dive} before={last.before} save={save} setSave={setSave} onMarket={() => go('Market')} onAgain={startDive} onQuests={() => go('Quests')} onHome={() => go('Home')} />
+        </Glowing.Provider>
         {warning}{big}{wait}
       </Animated.View>
     );
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.page }}>
+    <View style={{ flex: 1, flexDirection: 'row-reverse', backgroundColor: C.page }}>
+      <Glowing.Provider value={lesson?.glow ?? []}>
       <StatusBar style="light" />
-      <Animated.View key={page} entering={FadeIn.duration(220)} style={{ flex: 1 }}>
-        {page !== 'Home' && (
-          <View style={[s.header, { paddingTop: inset.top + 12 }]}>
-            <T bold caps size={26} lines={1} style={{ flexShrink: 1 }}>{page === 'Diver' && look.name ? look.name : page}</T>
-            {page !== 'Map' && <View style={s.coins}><Coins n={save.coins} size={19} /></View>}
-          </View>
-        )}
+      <View style={{ flex: 1 }}>
+      {coach}
+      <Animated.View key={page} entering={FadeIn.duration(220)} style={{ flex: 1, paddingRight: page === 'Home' ? 0 : inset.right, paddingTop: page === 'Home' || lesson ? 0 : inset.top }}>
         {page === 'Home' && <Home save={save} look={look} onEditLook={() => setMode('look')} setSave={setSave} onDive={startDive} onMarket={() => go('Market')} onReset={() => setSave(NEW_SAVE)} />}
         {page === 'Market' && <Market save={save} look={look} setSave={setSave} />}
         {page === 'Diver' && <DiverPage save={save} look={look} setSave={setSave} />}
         {page === 'Quests' && <Quests save={save} setSave={setSave} />}
         {page === 'Map' && <MapPage save={save} setSave={setSave} onDive={startDive} />}
       </Animated.View>
-      <View style={[s.menu, { paddingBottom: Math.max(inset.bottom, 8) }]}>
+      </View>
+      <View style={[s.menu, { width: RAIL + inset.left, paddingLeft: inset.left, paddingTop: inset.top, paddingBottom: inset.bottom }]}>
         {PAGES.map((p) => (
           <Pressable key={p} accessibilityRole="tab" accessibilityLabel={marks[p] ? `${p}, something to do` : p} accessibilityState={{ selected: p === page }} onPress={() => { wakeSound(); setPage(p); }} style={s.menuItem}>
             <View style={[s.active, p === page && { backgroundColor: C.ink }]} />
             <View style={s.menuIcon}>
-              <Icon name={p} size={28} color={p === page ? C.ink : '#7F8D91'} />
+              <Icon name={p} size={26} color={p === page ? C.ink : '#7F8D91'} />
               {marks[p] && <Mark />}
             </View>
             <T bold caps size={11.5} color={p === page ? C.ink : '#98A5A7'}>{p}</T>
+            <Glow name={p} />
           </Pressable>
         ))}
       </View>
+      </Glowing.Provider>
       {warning}{big}{wait}
     </View>
   );
 }
 
 export default function App() {
-  return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <SafeAreaProvider><Game /></SafeAreaProvider>
-    </GestureHandlerRootView>
-  );
+  return <View style={{ flex: 1 }}><Game /></View>;
 }
 
 const s = StyleSheet.create({
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingBottom: 12, backgroundColor: C.card, borderBottomWidth: 1, borderBottomColor: C.line },
-  coins: { borderWidth: 1, borderColor: C.line, backgroundColor: C.deep, borderRadius: 3, paddingHorizontal: 10, paddingVertical: 5 },
-  menu: { flexDirection: 'row', backgroundColor: '#0C161C', borderTopWidth: 1, borderTopColor: C.line },
-  menuItem: { flex: 1, alignItems: 'center', gap: 2, minHeight: 62 },
-  active: { height: 2, width: 38, marginBottom: 7 },
-  menuIcon: { width: 40, height: 30, alignItems: 'center', justifyContent: 'center' },
+  coach: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingBottom: 6, backgroundColor: '#3A2A16', borderBottomWidth: 1, borderBottomColor: '#C9822F' },
+  coachButton: { minHeight: 38, paddingVertical: 4 },
+  menu: { backgroundColor: '#0C161C', borderRightWidth: 1, borderRightColor: C.line },
+  menuItem: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 1 },
+  active: { position: 'absolute', left: 0, top: 8, bottom: 8, width: 3 },
+  menuIcon: { width: 40, height: 28, alignItems: 'center', justifyContent: 'center' },
 });

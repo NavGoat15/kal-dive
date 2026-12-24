@@ -1,5 +1,5 @@
-const CACHE = 'kal-dive-76b14f31f8a1';
-const FILES = ["./","canvaskit.wasm","font-500.woff2","font-700.woff2","font-license.txt","icon-180.png","icon-192.png","icon-512.png","manifest.json","_expo/static/js/web/index-3003d33ac737fdc8b28c891a868f2414.js"];
+const CACHE = 'kal-dive-8fb1bee4a676';
+const FILES = ["./","canvaskit.wasm","font-500.woff2","font-700.woff2","font-license.txt","icon-180.png","icon-192.png","icon-512.png","manifest.json","_expo/static/js/web/index-aea4da3c98a88032f272e9adef64352b.js"];
 self.addEventListener('install', (e) => e.waitUntil(
   caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(

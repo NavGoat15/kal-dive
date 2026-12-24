@@ -1,7 +1,7 @@
 // Shared look: colors, cards, buttons and small drawings used on every page.
 import { Skia, type SkCanvas, type SkSurface } from '@shopify/react-native-skia';
-import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
-import { Image, Modal, PixelRatio, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Image, Modal, PixelRatio, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { bakeDiver, drawGearIcon, type DiverParts } from '../art/diver';
 import { drawPortrait } from '../art/creatures';
 import { drawCoin, drawCrate, drawIcon, drawItem, drawSupply, type IconName } from '../art/items';
@@ -31,14 +31,26 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
   return <View style={[s.card, style]}>{children}</View>;
 }
 
+/** The names of the things the tutorial points at right now. */
+export const Glowing = createContext<string[]>([]);
+/** A pulsing frame around its parent while the tutorial points at it. */
+export function Glow({ name }: { name: string }) {
+  return useContext(Glowing).includes(name) ? <div className="glow" /> : null;
+}
+/** Two cards beside each other: HALF goes on each card, TWO on what holds them. */
+export const HALF = { width: 'calc(50% - 6px)' } as unknown as ViewStyle;
+export const TWO: ViewStyle = { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24 };
+export const FULL: ViewStyle = { width: '100%' };
+
 /** Rust orange ("main") is only for the important action on a page. */
-export function Button({ title, onPress, kind = 'quiet', disabled, style, size = 16 }: { title: string; onPress: () => void; kind?: 'main' | 'quiet' | 'danger'; disabled?: boolean; style?: StyleProp<ViewStyle>; size?: number }) {
+export function Button({ title, onPress, kind = 'quiet', disabled, style, size = 16, glow }: { title: string; onPress: () => void; kind?: 'main' | 'quiet' | 'danger'; disabled?: boolean; style?: StyleProp<ViewStyle>; size?: number; glow?: string }) {
   const bg = disabled ? C.off : kind === 'main' ? C.main : kind === 'danger' ? '#5C1F1F' : C.steel;
   const edge = disabled ? C.line : kind === 'main' ? '#D98A5E' : kind === 'danger' ? '#A8504A' : '#4A5D66';
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
       style={({ pressed }) => [s.button, { backgroundColor: bg, borderColor: edge, opacity: pressed ? 0.75 : 1 }, style]}>
       <T bold caps size={size} color={disabled ? '#6E7B80' : kind === 'main' ? '#FFF6EA' : C.ink} style={{ textAlign: 'center' }}>{title}</T>
+      {glow && <Glow name={glow} />}
     </Pressable>
   );
 }
@@ -164,19 +176,23 @@ export function useDiver(gear: GearLevels, look: Look, res: number, like?: Diver
   return parts;
 }
 
-/** A row of tabs under the page title. */
-export function Tabs<K extends string>({ names, now, marks, onPick }: { names: readonly K[]; now: K; marks?: Partial<Record<K, boolean>>; onPick: (k: K) => void }) {
+/** The top line of a page: its tabs and your coins. */
+export function Tabs<K extends string>({ names, now, marks, coins, onPick }: { names: readonly K[]; now: K; coins: number; marks?: Partial<Record<K, boolean>>; onPick: (k: K) => void }) {
   return (
     <View style={s.tabs}>
       {names.map((t) => (
         <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: now === t }} onPress={() => onPick(t)} style={[s.tab, now === t && { backgroundColor: C.steel, borderColor: C.ink }]}>
           <T bold caps size={15} lines={1} color={now === t ? C.ink : C.soft}>{t}</T>
           {marks?.[t] && <Mark style={{ top: 2, right: 4 }} />}
+          <Glow name={t} />
         </Pressable>
       ))}
+      <Purse n={coins} />
     </View>
   );
 }
+
+export const Purse = ({ n }: { n: number }) => <View style={s.purse}><Coins n={n} size={18} /></View>;
 
 /** How far something is, as a bar. */
 export function Meter({ part, color = C.good }: { part: number; color?: string }) {
@@ -189,8 +205,8 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       <View style={s.shade}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
         <Card style={s.sheet}>
-          <T bold caps size={22} style={{ textAlign: 'center', marginBottom: 6 }}>{title}</T>
-          {children}
+          <T bold caps size={22} style={{ textAlign: 'center', marginBottom: 2 }}>{title}</T>
+          <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 10, padding: 2 }}>{children}</ScrollView>
         </Card>
       </View>
     </Modal>
@@ -202,9 +218,10 @@ const s = StyleSheet.create({
   button: { minHeight: 48, borderRadius: 3, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 10, justifyContent: 'center' },
   mark: { position: 'absolute', top: -6, right: -6, width: 20, height: 20, borderRadius: 3, backgroundColor: '#D03A34', borderWidth: 1.5, borderColor: '#0A1218', alignItems: 'center', justifyContent: 'center', zIndex: 5 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  tabs: { flexDirection: 'row', marginHorizontal: 18, marginTop: 14, gap: 8 },
-  tab: { flex: 1, height: 46, borderRadius: 3, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },
+  tabs: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginTop: 10, gap: 8 },
+  purse: { height: 40, minWidth: 92, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.line, backgroundColor: C.deep, borderRadius: 3, paddingHorizontal: 10 },
+  tab: { flex: 1, height: 42, borderRadius: 3, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },
   meter: { height: 9, borderRadius: 1, borderWidth: 1, borderColor: '#4A5D66', backgroundColor: '#04080B', overflow: 'hidden' },
-  shade: { flex: 1, backgroundColor: '#04080BCC', justifyContent: 'center', alignItems: 'center', padding: 24 },
-  sheet: { width: '100%', maxWidth: 380, gap: 10, padding: 20 },
+  shade: { flex: 1, backgroundColor: '#04080BCC', justifyContent: 'center', alignItems: 'center', padding: 12 },
+  sheet: { width: '100%', maxWidth: 480, maxHeight: '100%', gap: 8, padding: 14 },
 });

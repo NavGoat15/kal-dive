@@ -1,15 +1,15 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LOOT_BY_ID, LOOT_RARITY } from '../data/loot';
 import { itemOf, RARITY, samePiece } from '../data/gear';
 import { bagValue, type Dive } from '../game/dive';
 import { isDone, levelOf, progress, sideNow, storyNow } from '../game/quests';
 import { diveXp, equip, type Save } from '../game/save';
 import { Button, C, Card, Coins, GearIcon, ItemIcon, Meter, T } from './kit';
+import { useScreen } from './screen';
 
 export function Results({ dive, before, save, setSave, onMarket, onAgain, onQuests, onHome }: { dive: Dive; before: Save; save: Save; onQuests: () => void; setSave: (s: Save) => void; onMarket: () => void; onAgain: () => void; onHome: () => void }) {
-  const inset = useSafeAreaInsets();
+  const { inset } = useScreen();
   const counts = new Map<string, number>();
   for (const id of dive.bag) counts.set(id, (counts.get(id) ?? 0) + 1);
   const rescued = dive.over === 'rescued';
@@ -17,19 +17,27 @@ export function Results({ dive, before, save, setSave, onMarket, onAgain, onQues
   // Quests this dive moved forward
   const moved = [story, ...sideNow(save)].filter((q) => q && progress(save, q.key) > progress(before, q.key)).map((q) => q!).slice(0, 4);
   return (
-    <View style={{ flex: 1, backgroundColor: C.page, paddingTop: inset.top + 18, paddingBottom: inset.bottom + 14 }}>
-      <T bold caps size={27} style={{ textAlign: 'center' }}>{rescued ? 'You were rescued' : 'Back home safely'}</T>
-      {rescued && <T color={C.soft} style={{ textAlign: 'center', marginTop: 4 }}>{dive.lost.length > 0 ? `Lost ${dive.lost.length} of ${dive.lost.length + dive.bag.length} items. Your coins and gear are safe.` : 'Nothing was lost.'}</T>}
-      <ScrollView contentContainerStyle={{ padding: 18, gap: 12 }}>
-        <View style={{ flexDirection: 'row', gap: 12 }}>
-          <Card style={s.stat}><T color={C.soft}>Deepest</T><T bold size={24}>{dive.maxDepth.toFixed(1)} m</T></Card>
-          <Card style={s.stat}><T color={C.soft}>Loot value</T><Coins n={bagValue(dive.bag)} size={22} /></Card>
-          <Card style={s.stat}><T color={C.soft}>Coins</T><Coins n={dive.coins} size={22} /></Card>
+    <View style={{ flex: 1, backgroundColor: C.page, flexDirection: 'row', paddingLeft: inset.left + 16, paddingRight: inset.right }}>
+      <View style={[s.left, { paddingBottom: inset.bottom + 10 }]}>
+      <T bold caps size={24} style={{ textAlign: 'center' }}>{rescued ? 'You were rescued' : 'Back home safely'}</T>
+      {rescued && <T color={C.soft} size={13.5} style={{ textAlign: 'center' }}>{dive.lost.length > 0 ? `Lost ${dive.lost.length} of ${dive.lost.length + dive.bag.length} items. Your coins and gear are safe.` : 'Nothing was lost.'}</T>}
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Card style={s.stat}><T size={13} color={C.soft}>Deepest</T><T bold size={18}>{dive.maxDepth.toFixed(1)} m</T></Card>
+          <Card style={s.stat}><T size={13} color={C.soft}>Loot value</T><Coins n={bagValue(dive.bag)} size={18} /></Card>
+          <Card style={s.stat}><T size={13} color={C.soft}>Coins</T><Coins n={dive.coins} size={18} /></Card>
         </View>
-        <Card style={{ gap: 6 }}>
+        <Card style={{ gap: 5, paddingVertical: 8 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><T bold>Diver level {level.level}</T><T bold color="#8FC4CC">+{diveXp(before, dive)} XP</T></View>
           <Meter part={level.have / level.need} color="#5E9AA6" />
         </Card>
+        <View style={{ flex: 1 }} />
+        <Button kind="main" title="Market" size={18} glow="toMarket" onPress={onMarket} />
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Button title="Home" style={{ flex: 1 }} onPress={onHome} />
+          <Button title="Dive again" glow="again" style={{ flex: 1.4 }} onPress={onAgain} />
+        </View>
+      </View>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 10 }}>
         {moved.map((q) => (
           <Card key={q.id} style={[s.item, isDone(save, q) && { borderColor: C.main }]}>
             <View style={{ flex: 1 }}><T bold size={13} color={C.soft}>Quest</T><T bold size={16}>{q.goal}</T></View>
@@ -67,17 +75,12 @@ export function Results({ dive, before, save, setSave, onMarket, onAgain, onQues
           );
         })}
       </ScrollView>
-      <View style={s.buttons}>
-        <Button kind="main" title="Market" style={{ flex: 1 }} size={18} onPress={onMarket} />
-        <Button title="Dive again" kind="quiet" style={{ flex: 1 }} size={18} onPress={onAgain} />
-      </View>
-      <Button title="Home" kind="quiet" style={{ marginHorizontal: 18, marginTop: 10 }} onPress={onHome} />
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  stat: { flex: 1, alignItems: 'center', gap: 4, paddingHorizontal: 6 },
+  left: { width: '42%', maxWidth: 340, paddingTop: 10, gap: 8 },
+  stat: { flex: 1, alignItems: 'center', gap: 2, paddingHorizontal: 4, paddingVertical: 8 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
-  buttons: { flexDirection: 'row', gap: 12, paddingHorizontal: 18 },
 });

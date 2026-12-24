@@ -1,6 +1,6 @@
 // Feel and difficulty numbers that are not tied to one item.
 export const BASE_SPEED = 190; // world units per second with no fins
-export const VIEW_WIDTH = 600; // world units visible across the phone screen
+export const VIEW_HEIGHT = 640; // world units visible from the top to the bottom of the screen; the width follows the phone
 
 export const SURFACE_REFILL = 0.25; // share of full air per second at the surface
 export const SNORKEL_REFILL_BONUS = 2; // any breathing gear refills this many times faster

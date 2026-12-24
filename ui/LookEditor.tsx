@@ -1,12 +1,12 @@
 // Make or change the diver's face. Shown on the first start, and from the circle on the Home page.
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { drawDiver } from '../art/diver';
 import { standPose } from '../art/swim';
 import type { GearLevels } from '../data/gear';
 import { BEARDS, BODIES, BROWS, EYE_COLORS, EYES, HAIR_COLORS, HAIRS, MOUTHS, NOSES, PRESETS, SKINS, type Look } from '../data/looks';
 import { Animated2D, Avatar, Button, C, FONT, sharpness, T, useDiver } from './kit';
+import { useScreen } from './screen';
 
 const PARTS = [
   { key: 'skin', label: 'Skin', options: Object.keys(SKINS) },
@@ -27,14 +27,13 @@ const swatch = (key: string, id: string) =>
 const sameFace = (a: Look, b: Look) => PARTS.every(({ key }) => a[key] === b[key]);
 
 export function LookEditor({ look, gear, onDone, onCancel }: { look: Look | null; gear: GearLevels; onDone: (l: Look) => void; onCancel?: () => void }) {
-  const inset = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { width, height, inset } = useScreen();
   const [draft, setDraft] = useState<Look>(look ?? PRESETS[0]);
   const [tab, setTab] = useState<'ready' | (typeof PARTS)[number]['key']>('ready');
   const time = useRef(0);
   const part = PARTS.find((p) => p.key === tab);
-  const stage = Math.round(Math.min(300, height * 0.34));
-  const w = Math.min(width, 460);
+  const w = Math.round(Math.min(width * 0.4, 360));
+  const stage = Math.round(Math.max(120, height - inset.top - inset.bottom - 196)); // what the title, name and button leave free
   // Bare face while editing, so masks and hoses do not hide what you choose
   const bare = { ...gear, mask: 0, breathing: 0, weapon: 0 };
   const k = stage / 118;
@@ -42,7 +41,8 @@ export function LookEditor({ look, gear, onDone, onCancel }: { look: Look | null
   const diver = useDiver(bare, draft, k * sharp);
 
   return (
-    <View style={{ flex: 1, backgroundColor: '#22343A', paddingTop: inset.top + 10 }}>
+    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: '#22343A' }}>
+      <View style={{ marginLeft: inset.left, width: w, paddingTop: inset.top + 8 }}>
       <View style={s.head}>
         <T bold caps size={22}>{look ? 'Edit your diver' : 'Create your diver'}</T>
         {onCancel && <Button title="Cancel" kind="quiet" onPress={onCancel} />}
@@ -55,9 +55,11 @@ export function LookEditor({ look, gear, onDone, onCancel }: { look: Look | null
           drawDiver(ctx, diver, standPose(t));
         }} />
       </View>
-      <View style={s.panel}>
         <TextInput value={draft.name} onChangeText={(name) => setDraft({ ...draft, name })} maxLength={14} placeholder="Diver name" placeholderTextColor={C.soft}
           accessibilityLabel="Diver name" autoCorrect={false} returnKeyType="done" style={s.name} />
+        <Button kind="main" title={look ? 'Save' : 'Start playing'} size={19} style={{ marginHorizontal: 14, minHeight: 54, marginTop: 10 }} onPress={() => onDone({ ...draft, name: draft.name.trim() })} />
+      </View>
+      <View style={[s.panel, { paddingRight: inset.right }]}>
         <View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 18 }}>
             {[{ key: 'ready', label: 'Ready-made' } as const, ...PARTS].map((p) => (
@@ -80,7 +82,6 @@ export function LookEditor({ look, gear, onDone, onCancel }: { look: Look | null
             );
           })}
         </ScrollView>
-        <Button kind="main" title={look ? 'Save' : 'Start playing'} size={19} style={{ marginHorizontal: 18, minHeight: 58, marginBottom: Math.max(inset.bottom, 14) }} onPress={() => onDone({ ...draft, name: draft.name.trim() })} />
       </View>
     </View>
   );
@@ -94,9 +95,9 @@ function Choice({ children, on, label, onPress }: { children: React.ReactNode; o
 }
 
 const s = StyleSheet.create({
-  head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 18, minHeight: 48 },
-  panel: { flex: 1, backgroundColor: C.page, borderTopWidth: 1, borderTopColor: '#4A5D66', paddingTop: 14, gap: 12 },
-  name: { marginHorizontal: 18, height: 48, borderRadius: 3, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, paddingHorizontal: 14, fontFamily: FONT, fontSize: 19, fontWeight: '700', color: C.ink },
+  head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 14, minHeight: 48 },
+  panel: { flex: 1, backgroundColor: C.page, borderLeftWidth: 1, borderLeftColor: '#4A5D66', paddingTop: 12, gap: 12 },
+  name: { marginHorizontal: 14, height: 46, borderRadius: 3, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, paddingHorizontal: 14, fontFamily: FONT, fontSize: 19, fontWeight: '700', color: C.ink },
   tab: { paddingHorizontal: 15, height: 42, borderRadius: 3, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, paddingHorizontal: 10, paddingBottom: 10 },
   choice: { borderWidth: 2, borderRadius: 5, padding: 3 },

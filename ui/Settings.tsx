@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { StyleSheet, Switch, View } from 'react-native';
 import type { Save } from '../game/save';
-import { Button, C, Sheet, T } from './kit';
+import { Button, C, HALF, Sheet, T } from './kit';
 
 type Choice = 'sound' | 'music' | 'vibration' | 'lefty' | 'bigText' | 'showFps';
-const ROWS: [Choice, string][] = [['sound', 'Sounds'], ['music', 'Music'], ['vibration', 'Vibration'], ['lefty', 'Left-handed'], ['bigText', 'Bigger text'], ['showFps', 'Show FPS']];
+const ROWS: [Choice, string][] = [['sound', 'Sounds'], ['music', 'Music'], ['vibration', 'Vibration'], ['lefty', 'Joystick on the right'], ['bigText', 'Bigger text'], ['showFps', 'Show FPS']];
 const HELP: [string, string][] = [
-  ['Swim', 'Hold and drag anywhere on the screen.'],
+  ['Swim', 'Drag the joystick. In Settings you can swap it with the attack button.'],
   ['Air', 'It runs out under water. At the surface it fills up again. With no air left you lose health.'],
   ['Loot', 'Swim into glowing things. Your bag only holds so much. Sell it all in the Market.'],
   ['Going home', 'End the dive at the surface or at a lamp you have lit. If your health runs out you are rescued, but lose half of the bag.'],
@@ -21,23 +21,26 @@ export function Settings({ save, setSave, onReset, onClose }: { save: Save; setS
   if (help) {
     return (
       <Sheet title="How to play" onClose={() => setHelp(false)}>
-        <ScrollView style={{ maxHeight: 430 }} contentContainerStyle={{ gap: 10 }}>
-          {HELP.map(([title, text]) => <View key={title}><T bold size={17} color="#E9C48C">{title}</T><T>{text}</T></View>)}
-        </ScrollView>
+        {onReset && <Button kind="main" title="Play the tutorial" onPress={() => { setSave({ ...save, tutor: 'dive' }); onClose(); }} />}
+        {HELP.map(([title, text]) => <View key={title}><T bold size={17} color="#E9C48C">{title}</T><T>{text}</T></View>)}
         <Button title="Back" onPress={() => setHelp(false)} />
       </Sheet>
     );
   }
   return (
     <Sheet title="Settings" onClose={onClose}>
-      {asked === 0 && ROWS.map(([key, label]) => (
-        <View key={key} style={s.row}>
+      {asked === 0 && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, rowGap: 4 }}>{ROWS.map(([key, label]) => (
+        <View key={key} style={[s.row, HALF]}>
           <T bold size={17}>{label}</T>
           <Switch accessibilityLabel={label} value={save[key]} onValueChange={(on) => setSave({ ...save, [key]: on })} trackColor={{ true: '#4F8A8C', false: '#2D3D44' }} thumbColor={C.ink} />
         </View>
-      ))}
-      {asked === 0 && <Button kind="quiet" title="How to play" onPress={() => setHelp(true)} />}
-      {onReset && asked === 0 && <Button kind="quiet" title="Reset game" onPress={() => setAsked(1)} />}
+      ))}</View>}
+      {asked === 0 && (
+        <View style={{ flexDirection: 'row', gap: 12 }}>
+          <Button kind="quiet" title={onReset ? 'How to play and tutorial' : 'How to play'} size={14} style={{ flex: 1 }} onPress={() => setHelp(true)} />
+          {onReset && <Button kind="quiet" title="Reset game" size={14} style={{ flex: 1 }} onPress={() => setAsked(1)} />}
+        </View>
+      )}
       {onReset && asked > 0 && (
         <>
           <T style={{ textAlign: 'center' }}>{asked === 1 ? 'Reset the game? All coins, gear and loot will be gone.' : 'Really sure? This cannot be undone.'}</T>

@@ -43,6 +43,14 @@ Safe point before it: git tag `backup-before-full-game`.
 - **Next suit bar on Home** (`nextSuit` in `game/save.ts`): the suit opens deeper water and its gear. The shop never says "level" (the user mixed it up with the diver level); it names the depth and the suit to buy.
 - **Picture memory:** iPhones close the page when it holds too much. The first full version held 3.6 GB (rocks painted again at every warm-up step) and crashed on the user's iPhone. Measure total canvas width x height x 4 after Home has warmed up and during dives; 0.3 GB is known to work on their phone.
 
+## Wide screen, tutorial and shop order (user asked on 2026-12-24)
+Safe point before it: git tag `backup-before-landscape`.
+- **The game is always wide.** iPhones do not let a website turn the screen, so while the phone is upright `public/index.html` turns the whole page 90 degrees. Sizes, safe edges and touches must come from `ui/screen.ts` (`useScreen`, `fingerAt`), never from the window. Browsers do not scroll a turned page, so that file also scrolls the lists.
+- The view is `VIEW_HEIGHT` 640 units tall; its width follows the phone. The menu is a rail on the left (`RAIL`).
+- Dive: joystick bottom left, attack bottom right, bars top left, settings (gear, also pauses) top right. "Joystick on the right" in Settings swaps the sides (still stored as `lefty`).
+- **Tutorial** (`game/tutor.ts`, save field `tutor`): guided dive, sell, buy, last tips. Air waits and health stays during the lessons. Players who have dived before skip it; Settings > How to play starts it again. `Glow name=...` marks what a lesson points at.
+- **Shop boxes** go from Basic at the top down to Mythic, locked ones as dark shapes. Supplies go from cheap to expensive. Quests name the gear to own instead of a level.
+
 ## Not checked
 - Never tried on a real phone or by ear: sounds and music were only checked for errors.
 - The balance numbers come from simulated players, not from people.

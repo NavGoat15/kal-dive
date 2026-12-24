@@ -5,6 +5,7 @@ import type { Look } from '../data/looks.ts';
 import type { Skill } from '../data/quests.ts';
 import { REEL_PRICE, supplyPrice, type Supply } from '../data/supplies.ts';
 import { bagValue, type Dive } from './dive.ts';
+import type { Tutor } from './tutor.ts';
 
 export interface Spare extends GearPiece { fresh?: boolean } // fresh = from a chest, not looked at yet
 
@@ -36,6 +37,7 @@ export interface Save {
   listings: { id: string; percent: number }[]; news: { id: string; coins: number }[]; // for sale, and sold during the last dive
   dealDay: string; // the last day the daily deal was bought
   ended: boolean; // the last page of the story was shown
+  tutor: Tutor; // how far the tutorial is
 }
 
 export const NEW_SAVE: Save = {
@@ -45,7 +47,7 @@ export const NEW_SAVE: Save = {
   stash: {}, spares: [], checkpoints: [], startFrom: 0, found: [],
   dives: 0, deepest: 0, bestDive: 0, totalCoins: 0, vibration: true, showFps: false,
   sound: true, music: true, lefty: false, bigText: false, trophies: [], supplies: {}, kit: null, reel: false, tally: {}, xp: 0, skills: {}, claimed: [], daily: null,
-  listings: [], news: [], dealDay: '', ended: false,
+  listings: [], news: [], dealDay: '', ended: false, tutor: 'dive',
 };
 
 /** Fill in anything missing, so saves from older versions of the game keep working. */
@@ -53,7 +55,8 @@ export function fromStored(raw: Partial<Save>): Save {
   const gear = { ...NEW_SAVE.gear, ...raw.gear };
   // Before the dive shop, a better spare could only come from a chest and always had a red "!"
   const spares = (raw.spares ?? []).map((g) => (gear.alt ? g : { ...g, fresh: g.level > gear[g.slot] }));
-  return { ...NEW_SAVE, ...raw, gear: { ...gear, alt: gear.alt ?? {} }, spares };
+  // Whoever has dived before already knows the game; Settings can start the tutorial again
+  return { ...NEW_SAVE, tutor: raw.dives ? 'done' : 'dive', ...raw, gear: { ...gear, alt: gear.alt ?? {} }, spares };
 }
 
 export const earn = (s: Save, n: number): Save => ({ ...s, coins: s.coins + n, totalCoins: s.totalCoins + n });

@@ -1,19 +1,20 @@
 // The dive shop: a wall of crates (Shop), one open crate (Box) and one item on the diver (ItemView).
 import * as Haptics from 'expo-haptics';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { drawDiver, drawGearIcon, SOLE, type DiverParts } from '../art/diver';
 import { drawCoin, drawGlow } from '../art/items';
 import { Atlas, putAt } from '../art/sprites';
 import { standPose } from '../art/swim';
-import { GEAR, itemOf, JOB, MAX_GEAR_LEVEL, RARITY, samePiece, SLOTS, STATS, statsOf, statText, SUIT_SAFE_DEPTH, wear, wornPiece, type GearLevels, type GearPiece, type Slot, type Stat } from '../data/gear';
+import { GEAR, itemOf, JOB, RARITY, samePiece, SLOTS, STATS, statsOf, statText, SUIT_SAFE_DEPTH, wear, wornPiece, type GearLevels, type GearPiece, type Slot, type Stat } from '../data/gear';
 import type { Look } from '../data/looks';
 import { BOSS } from '../data/foes';
 import { ZONES } from '../data/zones';
 import { dayKey } from '../game/quests';
 import { buy, buyDeal, dealOf, dealPrice, needsTrophy, canBuy, equip, isLocked, nextBuy, ownedGear, owns, type Save } from '../game/save';
-import { Animated2D, Button, C, Coins, Crate, GearIcon, Icon, Mark, sharpness, T, useDiver } from './kit';
+import { Animated2D, Button, C, Coins, Crate, GearIcon, Glow, HALF, Icon, Mark, Purse, sharpness, T, useDiver } from './kit';
+import { usePageWidth, useScreen } from './screen';
 import { thud, wakeSound } from './sound';
 
 const OPEN_MS = 330;
@@ -34,7 +35,8 @@ function Advice({ save, onOpen }: { save: Save; onOpen: (slot: Slot, item?: Gear
         <T size={14} color={C.good} bold>{JOB[p.slot].does}{stat === 'info' ? '' : p.slot === 'suit' ? `: ${SUIT_SAFE_DEPTH[p.level - 1]} m → ${SUIT_SAFE_DEPTH[p.level]} m` : `: ${statText(stat, now)} → ${statText(stat, then)}`}</T>
         {trophy !== undefined ? <T bold size={13.5} color="#E08A58">First beat the {BOSS[trophy].name.replace('The ', '')}</T> : p.slot === 'suit' && <T size={13} color={C.soft}>And {statText(stat, then)} health</T>}
       </View>
-      <View style={{ alignItems: 'flex-end' }}><Coins n={it.price} size={18} color={short > 0 ? C.bad : C.ink} />{short > 0 && <T size={12.5} color={C.soft}>{short} more</T>}</View>
+      <View style={{ alignItems: 'flex-end' }}><Coins n={it.price} size={18} color={short > 0 ? C.bad : C.ink} />{short > 0 && <T size={12.5} color={C.soft}>{short.toLocaleString('en-US')} more</T>}</View>
+      <Glow name="advice" />
     </Pressable>
   );
 }
@@ -45,7 +47,7 @@ function Deal({ save, setSave }: { save: Save; setSave: (s: Save) => void }) {
   if (!p) return null;
   const it = itemOf(p), price = dealPrice(p), { stat } = JOB[p.slot];
   return (
-    <View style={[s.advice, { borderColor: '#8A6B36', marginTop: -6 }]}>
+    <View style={[s.advice, { borderColor: '#8A6B36' }]}>
       <View style={[s.advicePicture, { width: 60, height: 60 }]}><GearIcon {...p} size={54} /></View>
       <View style={{ flex: 1 }}><T bold caps size={12} color={C.gold}>Deal of the day</T><T bold size={16} lines={1}>{it.name}</T><T bold size={13.5} color={C.good}>{JOB[p.slot].does}{stat === 'info' ? '' : `: ${statText(stat, it.value)}`}</T></View>
       <View style={{ alignItems: 'flex-end', gap: 4 }}><T size={12.5} color={C.soft} style={{ textDecorationLine: 'line-through' }}>{it.price.toLocaleString('en-US')}</T><Button title={price.toLocaleString('en-US')} disabled={save.coins < price} style={{ minHeight: 38, paddingVertical: 4 }} onPress={() => { wakeSound(); setSave(buyDeal(save, dayKey())); thud(0.3, true); }} /></View>
@@ -55,8 +57,8 @@ function Deal({ save, setSave }: { save: Save; setSave: (s: Save) => void }) {
 
 /** One crate for each kind of gear. The lid comes off before the crate is shown from inside. */
 export function Shop({ save, setSave, onOpen }: { save: Save; setSave: (s: Save) => void; onOpen: (slot: Slot, item?: GearPiece) => void }) {
-  const { width } = useWindowDimensions();
-  const size = (Math.min(width, 460) - 36 - 12) / 2;
+  const width = usePageWidth(), row = Math.floor((width + 12) / 142);
+  const size = Math.floor((width - 12 * (row - 1)) / row);
   const [opening, setOpening] = useState<Slot | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -100,27 +102,24 @@ function Pips({ level }: { level: number }) {
   return <View accessibilityLabel={`Level ${level} of 6`} style={{ flexDirection: 'row', gap: 3, marginTop: 3 }}>{[1, 2, 3, 4, 5, 6].map((n) => <View key={n} style={{ width: 13, height: 6, borderWidth: 1, borderColor: '#05090B', backgroundColor: n <= level ? RARITY[n].color : '#0A1218' }} />)}</View>;
 }
 
-function Back({ title, onPress }: { title: string; onPress: () => void }) {
+function Back({ title, coins, onPress }: { title: string; coins: number; onPress: () => void }) {
   return (
     <View style={s.top}>
       <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onPress} style={({ pressed }) => [s.back, { opacity: pressed ? 0.7 : 1 }]}><Icon name="back" size={24} /></Pressable>
       <T bold caps size={20} lines={1} style={{ flex: 1 }}>{title}</T>
+      <Purse n={coins} />
     </View>
   );
 }
 
 const signed = (stat: Stat, n: number) => `${n > 0 ? '+' : '−'}${Math.abs(n)}${STATS[stat].unit} ${STATS[stat].label.toLowerCase()}`;
 
-/** Inside one crate: two items for each level you can use, the newest on top, and a dark shape of what comes next. */
+/** Inside one crate: two items for each rarity, from Basic down to Mythic. What you cannot buy yet is a dark shape. */
 export function Box({ slot, first, save, look, setSave, onClose }: { slot: Slot; first?: GearPiece; save: Save; look: Look; setSave: (s: Save) => void; onClose: () => void }) {
   const [item, setItem] = useState<GearPiece | null>(first ?? null);
   const [worn, setWorn] = useState(save.gear); // stays the same while an item is open, so a purchase can show before and after
   const scroll = useRef(0);
-  const { width } = useWindowDimensions();
-  const cell = (Math.min(width, 460) - 36 - 12) / 2;
   if (item) return <ItemView piece={item} save={save} worn={worn} look={look} setSave={setSave} onClose={() => { setItem(null); setWorn(save.gear); }} />;
-  const open = ZONES.map((_, i) => i + 1).filter((level) => !isLocked(save, { slot, level }));
-  const next = open.length + 1;
   const { does, why, stat } = JOB[slot];
   const row = (level: number, locked: boolean) => (
     <View style={{ flexDirection: 'row', gap: 12 }}>
@@ -128,15 +127,15 @@ export function Box({ slot, first, save, look, setSave, onClose }: { slot: Slot;
         const mine = owns(save, p), on = samePiece(wornPiece(save.gear, slot), p), it = itemOf(p), wide = slot === 'suit';
         return (
           <Pressable key={String(!!p.alt)} accessibilityRole="button" accessibilityLabel={locked ? `Locked item. ${lockReason(slot, level)}` : it.name} disabled={locked} onPress={() => setItem(p)}
-            style={({ pressed }) => [s.cell, { width: wide ? cell * 2 + 12 : cell, borderColor: locked ? C.line : on ? C.ink : RARITY[level].color, backgroundColor: locked ? '#0C151A' : C.card, opacity: pressed ? 0.75 : 1 }]}>
-            <View style={[s.picture, locked && { backgroundColor: '#17232A' }]}><GearIcon {...p} locked={locked} size={84} /></View>
+            style={({ pressed }) => [s.cell, wide ? { width: '100%' } : HALF, { borderColor: locked ? C.line : on ? C.ink : RARITY[level].color, backgroundColor: locked ? '#0C151A' : C.card, opacity: pressed ? 0.75 : 1 }]}>
+            <View style={[s.picture, locked && { backgroundColor: '#17232A' }]}><GearIcon {...p} locked={locked} size={78} /></View>
             {!locked && (
-              <>
+              <View style={{ flex: 1, gap: 1 }}>
                 <T bold size={15.5} lines={1}>{it.name}</T>
-                <T bold size={slot === 'computer' ? 13.5 : 18} color={C.good} style={{ textAlign: 'center' }}>{wide ? `Down to ${ZONES[level - 1].to} m` : slot === 'computer' ? statText(stat, it.value) : `${STATS[stat].label} ${statText(stat, it.value)}`}</T>
+                <T bold size={slot === 'computer' ? 13.5 : 17} color={C.good}>{wide ? `Down to ${ZONES[level - 1].to} m` : slot === 'computer' ? statText(stat, it.value) : `${STATS[stat].label} ${statText(stat, it.value)}`}</T>
                 {!wide && <T size={13} color={it.minus ? C.bad : C.soft}>{it.minus ? signed(it.minus.stat, -it.minus.n) : it.plus ? signed(it.plus.stat, it.plus.n) : 'No downside'}</T>}
                 {on ? <T bold size={14} color={C.ink}>Wearing it</T> : mine ? <T bold size={14} color={C.gold}>Yours</T> : <Coins n={it.price} size={16} color={save.coins >= it.price ? C.ink : C.bad} />}
-              </>
+              </View>
             )}
           </Pressable>
         );
@@ -145,27 +144,24 @@ export function Box({ slot, first, save, look, setSave, onClose }: { slot: Slot;
   );
   return (
     <View style={{ flex: 1 }}>
-      <Back title={GEAR[slot].label} onPress={onClose} />
+      <Back title={GEAR[slot].label} coins={save.coins} onPress={onClose} />
       <ScrollView contentContainerStyle={s.inside} contentOffset={{ x: 0, y: scroll.current }} onScroll={(e) => { scroll.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={64}>
         <View><T bold size={21} color="#E9C48C">{does}</T><T color={C.soft}>{why}</T></View>
-        {[...open].reverse().map((level, i) => (
-          <Animated.View key={level} entering={FadeInDown.delay(Math.min(i, 3) * 70).duration(260)} style={{ gap: 8 }}>
-            <View style={s.zone}><T bold caps size={14}>{ZONES[level - 1].name}</T><T bold size={13} color={RARITY[level].color}>{RARITY[level].name}</T></View>
-            {row(level, false)}
-          </Animated.View>
-        ))}
-        {next <= ZONES.length && (
-          <View style={{ gap: 8 }}>
-            <View style={s.zone}><T bold caps size={14} color="#6E7B80">Locked</T><T bold size={13} color="#8D9A9B">{lockReason(slot, next)}</T></View>
-            {row(next, true)}
-          </View>
-        )}
+        {ZONES.map((z, i) => {
+          const level = i + 1, locked = isLocked(save, { slot, level });
+          return (
+            <Animated.View key={level} entering={FadeInDown.delay(Math.min(i, 3) * 70).duration(260)} style={{ gap: 8 }}>
+              <View style={s.zone}><T bold caps size={17} color={RARITY[level].color}>{RARITY[level].name}</T><T bold size={13} color="#8D9A9B">{locked ? `Locked. ${lockReason(slot, level)}` : z.name}</T></View>
+              {row(level, locked)}
+            </Animated.View>
+          );
+        })}
       </ScrollView>
     </View>
   );
 }
 
-const lockReason = (slot: Slot, level: number) => (level > MAX_GEAR_LEVEL ? 'Locked' : slot === 'suit' ? 'Buy the suit before it first' : `Buy the ${GEAR.suit.names[level - 1]} to open this`);
+const lockReason = (slot: Slot, level: number) => (slot === 'suit' ? 'Buy the suit before it first' : `Buy the ${GEAR.suit.names[level - 1]} to open this`);
 
 /** What changes when `to` is worn instead of `from`: a bar for what this gear is for, and small lines for the rest. */
 export function Compare({ slot, from, to }: { slot: Slot; from: GearLevels; to: GearLevels }) {
@@ -199,6 +195,7 @@ const HIT = 0.62; // seconds from paying to the heavy sound
 
 function ItemView({ piece, save, worn, look, setSave, onClose }: { piece: GearPiece; save: Save; worn: GearLevels; look: Look; setSave: (s: Save) => void; onClose: () => void }) {
   const it = itemOf(piece), { slot } = piece;
+  const { inset } = useScreen();
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [done, setDone] = useState<null | 'bought' | 'worn'>(null);
   const start = useRef(-1); // stage time when the item was bought or put on
@@ -217,12 +214,14 @@ function ItemView({ piece, save, worn, look, setSave, onClose }: { piece: GearPi
   const old = wornPiece(worn, slot);
   return (
     <Animated.View entering={FadeIn.duration(180)} style={{ flex: 1 }}>
-      <Back title={it.name} onPress={onClose} />
+      <Back title={it.name} coins={save.coins} onPress={onClose} />
+      <View style={{ flex: 1, flexDirection: 'row', paddingHorizontal: 16, paddingBottom: Math.max(10, inset.bottom), gap: 14 }}>
       <View style={s.stage} onLayout={(e) => setSize({ w: Math.round(e.nativeEvent.layout.width), h: Math.round(e.nativeEvent.layout.height) })}>
         {size.h > 0 && <Stage w={size.w} h={size.h} piece={piece} worn={worn} look={look} start={start} coins={paid} />}
         <View style={s.big} pointerEvents="none"><GearIcon {...piece} size={86} /></View>
       </View>
-      <View style={s.info}>
+      <View style={{ width: '48%' }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 4, paddingBottom: 8 }}>
         <T bold size={18} color="#E9C48C">{JOB[slot].does}</T>
         <View style={s.rule} />
         {on ? <T color={C.soft}>You are wearing this.</T> : (
@@ -232,13 +231,13 @@ function ItemView({ piece, save, worn, look, setSave, onClose }: { piece: GearPi
             {slot === 'suit' && <T bold size={14.5} color={C.good}>Safe down to {SUIT_SAFE_DEPTH[piece.level]} m</T>}
           </>
         )}
-      </View>
-      <View style={{ paddingHorizontal: 18, paddingBottom: 12 }}>
+      </ScrollView>
         {done === 'bought' || (!done && !mine && canBuy(save, piece)) ? <HoldButton price={it.price} paid={done === 'bought'} onDone={() => act(true)} onClose={onClose} />
           : done || on ? <Button title="Back to the box" style={s.pay} onPress={onClose} />
           : mine ? <Button kind="main" title="Put it on" style={s.pay} onPress={() => { wakeSound(); act(false); }} />
             : needsTrophy(save, piece) !== undefined ? <View style={[s.pay, s.poor]}><T bold size={16} color="#E08A58">First beat the {BOSS[needsTrophy(save, piece)!].name.replace('The ', '')}</T></View>
             : <View style={[s.pay, s.poor]}><T bold caps size={16} color="#8D9A9B">You need</T><Coins n={it.price - save.coins} size={18} color="#8D9A9B" /><T bold caps size={16} color="#8D9A9B">more</T></View>}
+      </View>
       </View>
     </Animated.View>
   );
@@ -277,6 +276,7 @@ function HoldButton({ price, paid, onDone, onClose }: { price: number; paid: boo
       <View pointerEvents="none" style={s.label}>
         {paid ? <T bold caps size={16}>Yours. Back to the box</T> : <><T bold caps size={21} color="#FFF6EA">Hold to buy</T><Coins n={price} size={21} color="#FFF6EA" /></>}
       </View>
+      {!paid && <Glow name="hold" />}
     </Pressable>
   );
 }
@@ -333,23 +333,22 @@ function Stage({ w, h, piece, worn, look, start, coins }: { w: number; h: number
 }
 
 const s = StyleSheet.create({
-  wall: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 18, paddingTop: 26, paddingBottom: 24, justifyContent: 'center' },
+  wall: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24, justifyContent: 'center' },
   crate: { marginBottom: 2 },
-  advice: { flexDirection: 'row', alignItems: 'center', gap: 12, width: '100%', maxWidth: 424, padding: 10, marginBottom: 14, borderRadius: 4, borderWidth: 1.5, backgroundColor: C.card },
+  advice: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 270, padding: 8, borderRadius: 4, borderWidth: 1.5, backgroundColor: C.card },
   advicePicture: { width: 80, height: 80, borderRadius: 3, backgroundColor: '#2A3C43', alignItems: 'center', justifyContent: 'center' },
   meter: { height: 12, borderRadius: 1, borderWidth: 1, borderColor: '#4A5D66', backgroundColor: '#04080B', overflow: 'hidden' },
   meterPart: { position: 'absolute', left: 0, top: 0, bottom: 0 },
   layer: { position: 'absolute', left: 0, top: 0 },
   stencil: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingVertical: 10 },
-  back: { width: 46, height: 46, borderRadius: 3, borderWidth: 1, borderColor: '#4A5D66', backgroundColor: C.steel, alignItems: 'center', justifyContent: 'center' },
-  inside: { paddingHorizontal: 18, paddingBottom: 24, gap: 18, alignSelf: 'center', width: '100%', maxWidth: 460 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 },
+  back: { width: 44, height: 40, borderRadius: 3, borderWidth: 1, borderColor: '#4A5D66', backgroundColor: C.steel, alignItems: 'center', justifyContent: 'center' },
+  inside: { paddingHorizontal: 16, paddingBottom: 24, gap: 14 },
   zone: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: C.line, paddingBottom: 5 },
-  cell: { alignItems: 'center', gap: 5, padding: 10, borderRadius: 4, borderWidth: 1.5, minHeight: 150 },
-  picture: { alignSelf: 'stretch', height: 92, borderRadius: 3, backgroundColor: '#2A3C43', alignItems: 'center', justifyContent: 'center' },
-  stage: { flex: 1, minHeight: 170, marginHorizontal: 18, borderRadius: 4, borderWidth: 1, borderColor: C.line, backgroundColor: '#16252C', overflow: 'hidden' },
+  cell: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 8, borderRadius: 4, borderWidth: 1.5 },
+  picture: { width: 86, height: 86, borderRadius: 3, backgroundColor: '#2A3C43', alignItems: 'center', justifyContent: 'center' },
+  stage: { flex: 1, borderRadius: 4, borderWidth: 1, borderColor: C.line, backgroundColor: '#16252C', overflow: 'hidden' },
   big: { position: 'absolute', left: 8, top: 8, padding: 4, borderRadius: 3, borderWidth: 1, borderColor: C.line, backgroundColor: '#0A1218B0' },
-  info: { paddingHorizontal: 18, paddingVertical: 10, gap: 4 },
   rule: { height: 1, backgroundColor: C.line, marginVertical: 4 },
   stat: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   pay: { minHeight: 60 },

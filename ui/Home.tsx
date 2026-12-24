@@ -1,6 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { drawDiver, SOLE } from '../art/diver';
 import { drawDeck, drawLamps, drawRain, drawStorm, drawWaves, warmDive, WAVE } from '../art/ocean';
 import { standPose } from '../art/swim';
@@ -9,20 +8,20 @@ import { BOSS } from '../data/foes';
 import { itemOf, SUIT_SAFE_DEPTH, type GearLevels } from '../data/gear';
 import type { Look } from '../data/looks';
 import { nextSuit, type Save } from '../game/save';
-import { Animated2D, Avatar, Button, C, Icon, Meter, Sheet, sharpness, T, useDiver } from './kit';
+import { Animated2D, Avatar, Button, C, Glow, Icon, Meter, Sheet, sharpness, T, useDiver } from './kit';
 import { diveRes } from './DiveScreen';
+import { useScreen } from './screen';
 import { Settings } from './Settings';
 
 interface Props { save: Save; look: Look; onEditLook: () => void; setSave: (s: Save) => void; onDive: () => void; onMarket: () => void; onReset: () => void }
 
 export function Home({ save, look, onEditLook, setSave, onDive, onMarket, onReset }: Props) {
-  const inset = useSafeAreaInsets();
+  const { height, inset } = useScreen();
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [open, setOpen] = useState<null | 'start' | 'settings'>(null);
   const from = (m: number) => (m === 0 ? 'Surface' : `${m} m checkpoint`);
 
   // Draw the pieces of the dive now, so pressing DIVE starts right away
-  const { width } = useWindowDimensions();
   useEffect(() => {
     let id: ReturnType<typeof setTimeout>;
     const born = performance.now();
@@ -30,12 +29,12 @@ export function Home({ save, look, onEditLook, setSave, onDive, onMarket, onRese
       const start = performance.now(), opening = start - born < 1300;
       let done = false;
       // Fast behind the opening screen, then one piece at a time with a rest, so slow phones stay smooth
-      do done = warmDive(diveRes(width)); while (!done && opening && performance.now() - start < 40);
+      do done = warmDive(diveRes(height)); while (!done && opening && performance.now() - start < 40);
       if (!done) id = setTimeout(work, opening ? 5 : Math.max(50, (performance.now() - start) * 4));
     };
     id = setTimeout(work, 60);
     return () => clearTimeout(id);
-  }, [width]);
+  }, [height]);
 
   return (
     <View style={{ flex: 1 }} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
@@ -48,14 +47,15 @@ export function Home({ save, look, onEditLook, setSave, onDive, onMarket, onRese
         <Avatar look={look} size={50} />
       </Pressable>
       <NextSuit save={save} top={inset.top + 10} onPress={onMarket} />
-      <Pressable accessibilityRole="button" accessibilityLabel="Settings" hitSlop={10} onPress={() => setOpen('settings')} style={[s.settings, { top: inset.top + 12 }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Settings" hitSlop={10} onPress={() => setOpen('settings')} style={[s.settings, { top: inset.top + 12, right: inset.right + 14 }]}>
         <Icon name="gear" size={26} />
       </Pressable>
-      <View style={s.bottom}>
+      <View style={[s.bottom, { right: inset.right + 18, bottom: inset.bottom + 6 }]}>
         <Pressable accessibilityRole="button" onPress={onDive} style={({ pressed }) => [s.dive, { opacity: pressed ? 0.75 : 1 }]}>
           <T bold size={36} color="#FFF6EA" style={{ letterSpacing: 12, marginRight: -12 }}>DIVE</T>
+          <Glow name="dive" />
         </Pressable>
-        <View style={{ height: 40, justifyContent: 'center' }}>
+        <View style={{ height: 36, justifyContent: 'center' }}>
           {save.checkpoints.length > 0 && (
             <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setOpen('start')} style={s.from}>
               <T bold color={C.ink}>Start from: {from(save.startFrom)}</T>
@@ -84,21 +84,22 @@ function NextSuit({ save, top, onPress }: { save: Save; top: number; onPress: ()
   const todo = ready ? 'Ready! Buy it in the Market'
     : save.coins < price ? `${save.coins.toLocaleString('en-US')} of ${price.toLocaleString('en-US')} coins`
       : `Beat the ${BOSS[boss!].name.replace('The ', '')}`;
-  const title = `Next suit: go to ${SUIT_SAFE_DEPTH[piece.level]} m`;
+  const title = `Next suit: ${SUIT_SAFE_DEPTH[piece.level]} m`;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${title}. ${itemOf(piece).name}. ${todo}`} onPress={onPress} style={[s.next, { top }]}>
       <T bold size={14} lines={1}>{title}</T>
       <Meter part={Math.min(1, save.coins / price) * (boss === undefined ? 1 : 0.8)} color={ready ? C.good : C.gold} />
       <T bold size={12.5} lines={1} color={ready ? C.good : '#BFC4BA'}>{todo}</T>
+      <Glow name="next" />
     </Pressable>
   );
 }
 
 const HomeScene = memo(function HomeScene({ w, h, top, gear, look, won }: { w: number; h: number; top: number; gear: GearLevels; look: Look; won: number }) {
   const time = useRef(0);
-  // The diver stands above the DIVE box and is as big as the free space allows
-  const feet = h - 158;
-  const scale = Math.min((feet - top - 64) / 202, w / 160);
+  // The diver stands in the middle, as big as the height allows, between the bar and the DIVE button
+  const feet = h - 44;
+  const scale = (feet - top - 14) / 202;
   const sharp = sharpness(3);
   const diver = useDiver(gear, look, scale * sharp);
   const sea = Math.round(feet - h * 0.17);
@@ -140,9 +141,9 @@ const HomeScene = memo(function HomeScene({ w, h, top, gear, look, won }: { w: n
 
 const s = StyleSheet.create({
   avatar: { position: 'absolute', left: 14, borderRadius: 4, borderWidth: 1, borderColor: '#6E7B80' },
-  settings: { position: 'absolute', right: 14, width: 46, height: 46, borderRadius: 4, borderWidth: 1, borderColor: '#4A5D66', backgroundColor: '#0A1218B0', alignItems: 'center', justifyContent: 'center' },
-  next: { position: 'absolute', left: 78, right: 72, minHeight: 52, justifyContent: 'center', gap: 2, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 4, borderWidth: 1, borderColor: '#4A5D66', backgroundColor: '#0A1218B0' },
-  bottom: { position: 'absolute', left: 24, right: 24, bottom: 10, alignItems: 'center', gap: 4 },
-  dive: { width: '100%', maxWidth: 380, height: 76, borderRadius: 4, borderWidth: 1, borderColor: '#D98A5E', backgroundColor: C.main, alignItems: 'center', justifyContent: 'center' },
+  settings: { position: 'absolute', width: 46, height: 46, borderRadius: 4, borderWidth: 1, borderColor: '#4A5D66', backgroundColor: '#0A1218B0', alignItems: 'center', justifyContent: 'center' },
+  next: { position: 'absolute', left: 78, width: '27%', minWidth: 160, minHeight: 52, justifyContent: 'center', gap: 2, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 4, borderWidth: 1, borderColor: '#4A5D66', backgroundColor: '#0A1218B0' },
+  bottom: { position: 'absolute', width: '31%', alignItems: 'center', gap: 4 },
+  dive: { width: '100%', height: 76, borderRadius: 4, borderWidth: 1, borderColor: '#D98A5E', backgroundColor: C.main, alignItems: 'center', justifyContent: 'center' },
   from: { flexDirection: 'row', alignItems: 'center', gap: 4 },
 });

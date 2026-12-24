@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { drawDiver } from '../art/diver';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { drawDiver, SOLE } from '../art/diver';
 import { standPose } from '../art/swim';
 import { GEAR, itemOf, JOB, RARITY, SLOTS, STATS, statsOf, statText, wear, wornPiece, type Slot, type Stat } from '../data/gear';
 import type { Look } from '../data/looks';
@@ -11,7 +11,8 @@ import { SUPPLIES, type Supply } from '../data/supplies';
 import { ZONES } from '../data/zones';
 import { claimCollection, collectionCoins, collectionMark, collectionReady, learn, levelOf, pointsLeft, tintsOpen, zoneFound, zoneLoot } from '../game/quests';
 import { equip, hasFresh, seen, toEquip, type Save } from '../game/save';
-import { Animated2D, Button, C, Card, Coins, FoeIcon, GearIcon, ItemIcon, Mark, Meter, Sheet, sharpness, SupplyIcon, T, Tabs, useDiver } from './kit';
+import { Animated2D, Button, C, Card, Coins, FoeIcon, GearIcon, HALF, ItemIcon, Mark, Meter, Sheet, sharpness, SupplyIcon, T, Tabs, TWO, useDiver } from './kit';
+import { useScreen } from './screen';
 import { sfx } from './sound';
 import { Compare } from './Shop';
 
@@ -21,7 +22,7 @@ export function DiverPage(props: Props) {
   const [tab, setTab] = useState<'Gear' | 'Skills' | 'Finds'>('Gear');
   return (
     <View style={{ flex: 1 }}>
-      <Tabs names={['Gear', 'Skills', 'Finds'] as const} now={tab} marks={{ Gear: toEquip(save), Skills: pointsLeft(save) > 0, Finds: collectionMark(save) }} onPick={setTab} />
+      <Tabs names={['Gear', 'Skills', 'Finds'] as const} now={tab} coins={save.coins} marks={{ Gear: toEquip(save), Skills: pointsLeft(save) > 0, Finds: collectionMark(save) }} onPick={setTab} />
       {tab === 'Gear' ? <Gear {...props} /> : tab === 'Skills' ? <SkillList {...props} /> : <Finds {...props} />}
     </View>
   );
@@ -30,8 +31,8 @@ export function DiverPage(props: Props) {
 function SkillList({ save, setSave }: Props) {
   const { level, have, need } = levelOf(save.xp), points = pointsLeft(save);
   return (
-    <ScrollView contentContainerStyle={{ padding: 18, gap: 12 }}>
-      <Card style={{ gap: 7 }}>
+    <ScrollView contentContainerStyle={TWO}>
+      <Card style={{ width: '100%', gap: 7 }}>
         <View style={s.line}><T bold size={22}>Diver level {level}</T><T bold color={points > 0 ? C.gold : C.soft}>{points === 1 ? '1 point to spend' : `${points} points to spend`}</T></View>
         <Meter part={have / need} color="#5E9AA6" />
         <T size={13.5} color={C.soft}>{have.toLocaleString('en-US')} of {need.toLocaleString('en-US')} XP. Every level gives 3 health and one skill point.</T>
@@ -39,7 +40,7 @@ function SkillList({ save, setSave }: Props) {
       {(Object.keys(SKILLS) as Skill[]).map((k) => {
         const n = save.skills[k] ?? 0;
         return (
-          <Card key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Card key={k} style={{ ...HALF, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <View style={{ flex: 1, gap: 5 }}>
               <T bold size={17}>{SKILLS[k].name}</T><T size={14} color={C.good}>{SKILLS[k].does} for each point</T>
               <View accessibilityLabel={`${n} of ${SKILL_MAX}`} style={{ flexDirection: 'row', gap: 3 }}>{Array.from({ length: SKILL_MAX }, (_, i) => <View key={i} style={{ flex: 1, height: 7, backgroundColor: i < n ? C.gold : '#04080B', borderWidth: 1, borderColor: '#4A5D66' }} />)}</View>
@@ -55,11 +56,11 @@ function SkillList({ save, setSave }: Props) {
 /** The collection book: all loot and creatures by depth. */
 function Finds({ save, setSave }: Props) {
   return (
-    <ScrollView contentContainerStyle={{ padding: 18, gap: 14 }}>
+    <ScrollView contentContainerStyle={TWO}>
       {ZONES.map((z, i) => {
         const items = zoneLoot(i), n = zoneFound(save, i);
         return (
-          <Card key={z.name} style={[{ gap: 9 }, collectionReady(save, i) && { borderColor: C.main }]}>
+          <Card key={z.name} style={[{ gap: 9 }, HALF, collectionReady(save, i) && { borderColor: C.main }]}>
             <View style={s.line}><T bold size={17}>{z.name}</T><T bold color={n === items.length ? C.good : C.soft}>{n} of {items.length}</T></View>
             <View style={s.grid}>
               {items.map((l) => { const got = save.found.includes(l.id); return <View key={l.id} accessibilityLabel={got ? l.name : 'Not found yet'} style={[s.find, { borderColor: got ? LOOT_RARITY[l.rarity].color : C.line }]}>{got ? <ItemIcon id={l.id} size={42} /> : <T bold size={20} color="#4A5D66">?</T>}</View>; })}
@@ -76,20 +77,21 @@ function Finds({ save, setSave }: Props) {
 
 const TINT_COLOR = ['#5A7480', '#4F7A62', '#8E4A48', '#3E6A96', '#8E8258', '#6E4E92', '#2A3034'];
 function Gear({ save, look, setSave }: Props) {
-  const { width } = useWindowDimensions();
+  const { width, height, inset } = useScreen();
   const [open, setOpen] = useState<Slot | null>(null);
   const time = useRef(0);
-  const mid = Math.min(width, 460) - 36 - 2 * 66;
-  const k = Math.min(mid / 128, 1.7);
+  const tall = height - inset.bottom - 78 - (save.tutor === 'done' ? 0 : 52); // under the tabs
+  const box = Math.max(44, Math.min(58, (tall - 24) / 5)), mid = Math.round(Math.min(190, width * 0.21));
+  const k = Math.min(mid / 128, tall / 212);
   const sharp = sharpness(3);
   const diver = useDiver(save.gear, look, k * sharp);
   const column = (slots: readonly Slot[]) => (
-    <View style={{ gap: 10 }}>
+    <View style={{ gap: 6 }}>
       {slots.map((slot) => {
         const lv = save.gear[slot];
         return (
-          <Pressable key={slot} accessibilityRole="button" accessibilityLabel={GEAR[slot].label} onPress={() => { setOpen(slot); if (hasFresh(save, slot)) setSave(seen(save, slot)); }} style={[s.slot, { borderColor: RARITY[lv].color }]}>
-            {lv > 0 ? <GearIcon {...wornPiece(save.gear, slot)} size={56} /> : <T size={11} lines={1} color={C.soft}>{GEAR[slot].label}</T>}
+          <Pressable key={slot} accessibilityRole="button" accessibilityLabel={GEAR[slot].label} onPress={() => { setOpen(slot); if (hasFresh(save, slot)) setSave(seen(save, slot)); }} style={[s.slot, { width: box, height: box, borderColor: RARITY[lv].color }]}>
+            {lv > 0 ? <GearIcon {...wornPiece(save.gear, slot)} size={Math.round(box - 8)} /> : <T size={10.5} lines={1} color={C.soft}>{GEAR[slot].label}</T>}
             {hasFresh(save, slot) && <Mark />}
           </Pressable>
         );
@@ -100,20 +102,22 @@ function Gear({ save, look, setSave }: Props) {
   const stats = statsOf(save.gear);
   const others = save.spares.map((g, i) => ({ g, i })).filter(({ g }) => g.slot === open).sort((a, b) => b.g.level - a.g.level);
   return (
-    <ScrollView contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 18, paddingBottom: 24, gap: 14 }}>
+    <View style={{ flex: 1, flexDirection: 'row' }}>
       <View style={s.stage}>
         {column(SLOTS.slice(0, 5))}
-        <Animated2D width={mid} height={370} sharp={sharp} draw={(ctx, dt) => {
+        <Animated2D width={mid} height={tall} sharp={sharp} draw={(ctx, dt) => {
           const t = (time.current += dt);
-          ctx.translate(mid / 2 - 18, 160);
+          ctx.translate(mid / 2 - 14, tall / 2 - (SOLE - 101) * k);
           ctx.scale(k, k);
           drawDiver(ctx, diver, standPose(t));
         }} />
         {column(SLOTS.slice(5))}
       </View>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingRight: 16, paddingTop: 12, paddingBottom: 24, gap: 12 }}>
+      {look.name !== '' && <T bold caps size={22} lines={1}>{look.name}</T>}
       <Card style={{ gap: 8 }}>
         <T bold caps size={17}>Take along</T>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {(Object.keys(SUPPLIES) as Supply[]).map((id) => {
             const n = save.supplies[id] ?? 0, on = save.kit === id && n > 0;
             return (
@@ -147,6 +151,7 @@ function Gear({ save, look, setSave }: Props) {
         <View style={s.line}><T color={C.soft}>Total coins earned</T><Coins n={save.totalCoins} size={15} /></View>
         <View style={s.line}><T color={C.soft}>Dives</T><T bold>{save.dives}</T></View>
       </Card>
+      </ScrollView>
       {open && (
         <Sheet title={GEAR[open].label} onClose={() => setOpen(null)}>
           {lv > 0 ? (
@@ -158,7 +163,7 @@ function Gear({ save, look, setSave }: Props) {
             </View>
           ) : <T color={C.soft} style={{ textAlign: 'center' }}>Nothing worn here</T>}
           {others.length === 0 && <T color={C.soft} style={{ textAlign: 'center' }}>You own no other piece. Look in the Market.</T>}
-          <ScrollView style={{ maxHeight: 320 }} contentContainerStyle={{ gap: 10 }}>
+          <View style={{ gap: 10 }}>
             {others.map(({ g, i }) => (
               <Card key={i} style={{ gap: 8, backgroundColor: C.deep }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -169,16 +174,16 @@ function Gear({ save, look, setSave }: Props) {
                 <Compare slot={g.slot} from={save.gear} to={wear(save.gear, g)} />
               </Card>
             ))}
-          </ScrollView>
+          </View>
           <Button title="Close" onPress={() => setOpen(null)} />
         </Sheet>
       )}
-    </ScrollView>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  stage: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', alignSelf: 'center', width: '100%', maxWidth: 424 },
+  stage: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 16, paddingTop: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   find: { width: 52, height: 52, borderRadius: 3, borderWidth: 1, borderColor: C.line, backgroundColor: '#1B2A31', alignItems: 'center', justifyContent: 'center' },
   slot: { width: 64, height: 64, borderRadius: 4, borderWidth: 1.5, backgroundColor: '#2A3C43', alignItems: 'center', justifyContent: 'center' },

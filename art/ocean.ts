@@ -3,7 +3,7 @@
 import { BlendMode, type SkCanvas } from '@shopify/react-native-skia';
 import { LOOT, LOOT_BY_ID, LOOT_RARITY } from '../data/loot.ts';
 import type { Look } from '../data/looks';
-import { VIEW_WIDTH } from '../data/tuning.ts';
+import { VIEW_HEIGHT } from '../data/tuning.ts';
 import { bulge, CENTER, CHECKPOINTS, CLIFF_TILE, halfWidth, wallLeft, wallRight, yAtDepth, ZONE_Y, zoneAt, ZONES, darkAt } from '../data/zones.ts';
 import { FOE } from '../data/foes.ts';
 import { CELL, WALL_LENGTHS, WALL_R } from '../game/cave.ts';
@@ -348,8 +348,8 @@ export function warmUp(ctx: Ctx, d: Dive, v: View, w: number, h: number) {
 const glide = (now: number, goal: number, speed: number, dt: number) => goal + (now - goal) * Math.exp(-speed * dt);
 
 export function drawDive(ctx: Ctx, d: Dive, v: View, w: number, h: number, dt: number) {
-  const scale = w / VIEW_WIDTH;
-  const vh = h / scale;
+  const scale = h / VIEW_HEIGHT;
+  const vh = VIEW_HEIGHT, vw = w / scale;
   const t = d.t;
   const art = v.common, { cave } = d;
   const dark = Math.min(0.985, cave ? darkAt(yAtDepth(d.caveDepth)) * 0.7 + 0.34 : darkAt(d.y)) * (d.flare > 0 ? 1 - 0.75 * Math.min(1, d.flare / 2) : 1);
@@ -359,9 +359,9 @@ export function drawDive(ctx: Ctx, d: Dive, v: View, w: number, h: number, dt: n
   v.camX = glide(v.camX, d.x + d.vx * 0.25, 4, dt);
   v.camY = glide(v.camY, d.y + d.vy * 0.3, 4, dt);
   const quake = Math.max(0, 0.35 - (t - d.hurtAt)) * 18 + (d.hazards.some((o) => o.kind === 'falling' && o.t >= 0 && o.t < 0.8) ? 3 : 0);
-  const left = (cave ? v.camX - VIEW_WIDTH / 2 : Math.max(wallLeft(v.camY) - 90, Math.min(wallRight(v.camY) + 90 - VIEW_WIDTH, v.camX - VIEW_WIDTH / 2))) + Math.sin(t * 71) * quake;
+  const left = (cave ? v.camX - vw / 2 : Math.max(wallLeft(v.camY) - 90, Math.min(wallRight(v.camY) + 90 - vw, v.camX - vw / 2))) + Math.sin(t * 71) * quake;
   const top = (cave ? v.camY - vh / 2 : Math.max(-250, Math.min(BUILT_BOTTOM + 170 - vh, v.camY - vh / 2))) + Math.cos(t * 83) * quake;
-  const bottom = top + vh, right = left + VIEW_WIDTH;
+  const bottom = top + vh, right = left + vw;
   const sees = (x: number, y: number, m: number) => x > left - m && x < right + m && y > top - m && y < bottom + m;
 
   ctx.save();
@@ -371,7 +371,7 @@ export function drawDive(ctx: Ctx, d: Dive, v: View, w: number, h: number, dt: n
   if (cave) drawCave(ctx, d, art, left, top, right, bottom);
   else {
   // Water. Images, not live color fills: a live fill can make the graphics chip stop for a third of a second.
-  ctx.drawImage(v.water, 0, ((top - WATER_TOP) / WATER_H) * STRIP, 1, (vh / WATER_H) * STRIP, left, top, VIEW_WIDTH, vh + 1);
+  ctx.drawImage(v.water, 0, ((top - WATER_TOP) / WATER_H) * STRIP, 1, (vh / WATER_H) * STRIP, left, top, vw, vh + 1);
   if (top < 900) {
     for (let i = 0; i < 9; i++) {
       const x = CENTER - 1200 + i * 300 + (left - CENTER) * 0.25;
@@ -385,15 +385,14 @@ export function drawDive(ctx: Ctx, d: Dive, v: View, w: number, h: number, dt: n
   }
   // Soft rocks far away. They move slower than the diver, which gives a feeling of depth.
   for (let i = Math.max(0, Math.ceil((top * 0.55 - 680) / 230)); i * 230 < bottom - top * 0.45 - 180; i++) {
-    const x = ((((i * 597 - left * 0.45) % 1300) + 1300) % 1300) - 300;
-    putAt(ctx, art.far[i % 2], left + x, top * 0.45 + 420 + i * 230, 1.25);
+    for (let x = ((((i * 597 - left * 0.45) % 1300) + 1300) % 1300) - 300; x < vw + 300; x += 1300) putAt(ctx, art.far[i % 2], left + x, top * 0.45 + 420 + i * 230, 1.25);
   }
   }
   // Dust drifting in the water, in two depths
   for (const [k, size] of [[0.8, 1], [1.25, 1.5]]) {
     const tile = 400 * size;
     const ox = left * k + t * 5, oy = top * k - t * 7;
-    for (let y = -(((oy % tile) + tile) % tile); y < vh; y += tile) for (let x = -(((ox % tile) + tile) % tile); x < VIEW_WIDTH; x += tile) putAt(ctx, art.dust, left + x, top + y, size);
+    for (let y = -(((oy % tile) + tile) % tile); y < vh; y += tile) for (let x = -(((ox % tile) + tile) % tile); x < vw; x += tile) putAt(ctx, art.dust, left + x, top + y, size);
   }
 
   for (const s of d.schools) {
@@ -655,7 +654,7 @@ function drawPointers(ctx: Ctx, d: Dive, art: Common, left: number, top: number,
   const show = (o: { x: number; y: number }, kind: keyof Common['pointer'], reach = far) => {
     const dx = o.x - cx, dy = o.y - cy;
     if (Math.hypot(dx, dy) > reach || (o.x > left && o.x < right && o.y > top && o.y < bottom)) return;
-    const k = Math.min((right - left) / 2 - 16, 1e9) / Math.max(1, Math.abs(dx)), m = ((bottom - top) / 2 - 150) / Math.max(1, Math.abs(dy)), q = Math.min(k, m);
+    const k = ((right - left) / 2 - 90) / Math.max(1, Math.abs(dx)), m = ((bottom - top) / 2 - 60) / Math.max(1, Math.abs(dy)), q = Math.min(k, m);
     ctx.save(); ctx.translate(cx + dx * q, cy + dy * q); ctx.rotate(Math.atan2(dy, dx)); putAt(ctx, art.pointer[kind], 0, 0, kind === 'boss' ? 1.7 : 1.1); ctx.restore();
   };
   for (const f of d.foes) if (!FOE[f.kind].boss) show(f, 'foe', 700); else if (computer > 5) show(f, 'boss', 3000);

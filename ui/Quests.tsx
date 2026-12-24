@@ -5,7 +5,7 @@ import { ACHIEVEMENTS, MEDALS, PEOPLE, type Quest } from '../data/quests';
 import { ZONES } from '../data/zones';
 import { bonusReady, claim, claimBonus, claimDaily, claimMedal, dailyCoins, dailyList, isDone, medalCoins, medalGot, medalOf, progress, questXp, sideNow, storyNow } from '../game/quests';
 import type { Save } from '../game/save';
-import { Avatar, Button, C, Card, Coins, Meter, T, Tabs } from './kit';
+import { Avatar, Button, C, Card, Coins, FULL, HALF, Meter, T, Tabs, TWO } from './kit';
 import { sfx } from './sound';
 
 const MEDAL_COLOR = ['#4A5D66', '#A8704A', '#A9B6B8', '#D0A04A'];
@@ -22,7 +22,7 @@ export function Quests({ save, setSave }: { save: Save; setSave: (s: Save) => vo
   const card = (q: Quest, main: boolean) => {
     const who = PEOPLE[q.who], done = isDone(save, q);
     return (
-      <Card key={q.id} style={[{ gap: 8 }, main && { borderColor: '#8A6B36' }, done && { borderColor: C.main }]}>
+      <Card key={q.id} style={[{ gap: 8 }, main ? FULL : HALF, main && { borderColor: '#8A6B36' }, done && { borderColor: C.main }]}>
         <View style={s.head}>
           <View style={s.face}><Avatar look={who.look} size={main ? 64 : 48} /></View>
           <View style={{ flex: 1 }}><T bold size={main ? 20 : 17}>{q.title}</T><T size={13} color={C.soft}>{who.name}, {who.job.toLowerCase()}</T></View>
@@ -36,27 +36,27 @@ export function Quests({ save, setSave }: { save: Save; setSave: (s: Save) => vo
   };
   return (
     <View style={{ flex: 1 }}>
-      <Tabs names={['Quests', 'Daily', 'Medals'] as const} now={tab} marks={marks} onPick={setTab} />
-      <ScrollView key={tab} contentContainerStyle={{ padding: 18, gap: 12 }}>
+      <Tabs names={['Quests', 'Daily', 'Medals'] as const} now={tab} coins={save.coins} marks={marks} onPick={setTab} />
+      <ScrollView key={tab} contentContainerStyle={TWO}>
         {tab === 'Quests' && (
           <>
-            <T bold caps size={14} color={C.soft}>{story ? `Story: ${ZONES[story.zone].name}` : 'Story'}</T>
-            {story ? card(story, true) : <Card><T style={{ textAlign: 'center' }}>The city sleeps, and nobody has to feed it again. The story is over, but the sea is still yours.</T></Card>}
-            {side.length > 0 && <T bold caps size={14} color={C.soft} style={{ marginTop: 6 }}>Side quests</T>}
+            <T bold caps size={14} color={C.soft} style={FULL}>{story ? `Story: ${ZONES[story.zone].name}` : 'Story'}</T>
+            {story ? card(story, true) : <Card style={FULL}><T style={{ textAlign: 'center' }}>The city sleeps, and nobody has to feed it again. The story is over, but the sea is still yours.</T></Card>}
+            {side.length > 0 && <T bold caps size={14} color={C.soft} style={FULL}>Side quests</T>}
             {[...side].sort((a, b) => Number(isDone(save, b)) - Number(isDone(save, a)) || b.zone - a.zone).map((q) => card(q, false))}
           </>
         )}
         {tab === 'Daily' && (
           <>
-            <T color={C.soft}>Three new missions every day. Missing a day costs nothing.</T>
+            <T color={C.soft} style={FULL}>Three new missions every day. Missing a day costs nothing.</T>
             {daily.map((m) => (
-              <Card key={m.id} style={{ gap: 8, opacity: m.got ? 0.55 : 1 }}>
+              <Card key={m.id} style={{ ...HALF, gap: 8, opacity: m.got ? 0.55 : 1 }}>
                 <View style={s.goal}><T bold size={17} style={{ flex: 1 }}>{m.goal}</T>{m.got ? <T bold color={C.good}>Done</T> : <Coins n={dailyCoins(save)} size={16} />}</View>
                 {!m.got && m.have < m.need && <View style={{ gap: 3 }}><Meter part={m.have / m.need} /><T size={13} color={C.soft}>{m.have} of {m.need}</T></View>}
                 {!m.got && m.have >= m.need && <Button kind="main" title="Take the reward" onPress={() => take(claimDaily(save, m.id))} />}
               </Card>
             ))}
-            <Card style={[{ gap: 8 }, bonusReady(save) && { borderColor: C.main }]}>
+            <Card style={[{ gap: 8 }, HALF, bonusReady(save) && { borderColor: C.main }]}>
               <View style={s.goal}><T bold size={17} style={{ flex: 1 }}>Bonus for all three</T><Coins n={dailyCoins(save) * 2} size={16} /></View>
               <T color={C.soft}>And one free medkit</T>
               {bonusReady(save) ? <Button kind="main" title="Take the bonus" onPress={() => take(claimBonus(save))} /> : save.daily?.got.includes('bonus') ? <T bold color={C.good}>Done. Come back tomorrow.</T> : null}
@@ -66,7 +66,7 @@ export function Quests({ save, setSave }: { save: Save; setSave: (s: Save) => vo
         {tab === 'Medals' && ACHIEVEMENTS.map((a) => {
           const got = medalGot(save, a), next = Math.min(got, 2), have = progress(save, a.key), ready = medalOf(save, a) > got;
           return (
-            <Card key={a.id} style={{ gap: 8 }}>
+            <Card key={a.id} style={[{ gap: 8 }, HALF]}>
               <View style={s.head}>
                 <View style={[s.medal, { backgroundColor: MEDAL_COLOR[got] }]}><T bold size={20} color={C.page}>{got || ' '}</T></View>
                 <View style={{ flex: 1 }}><T bold size={17}>{a.name}</T><T size={13.5} color={C.soft}>{a.goal}</T></View>
