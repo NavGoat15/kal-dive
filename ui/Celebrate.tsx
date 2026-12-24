@@ -7,7 +7,7 @@ import { ZONES, zoneAt, yAtDepth } from '../data/zones';
 import { levelOf } from '../game/quests';
 import type { Save } from '../game/save';
 import { C, FoeIcon, Icon, T } from './kit';
-import { sfx } from './sound';
+import { prepareSound, sfx } from './sound';
 
 export interface Moment { kind: 'boss' | 'zone' | 'level' | 'end'; n: number }
 
@@ -51,7 +51,7 @@ export function Celebrate({ moments, onDone }: { moments: Moment[]; onDone: () =
 /** The name of the game, for a moment at the start. Never blocks a tap. */
 export function Opening() {
   const [on, setOn] = useState(true);
-  useEffect(() => { const id = setTimeout(() => setOn(false), 1300); return () => clearTimeout(id); }, []);
+  useEffect(() => { prepareSound(); const id = setTimeout(() => setOn(false), 1300); return () => clearTimeout(id); }, []);
   if (!on) return null;
   return (
     <Animated.View pointerEvents="none" exiting={FadeOut.duration(450)} style={[s.full, s.page]}>

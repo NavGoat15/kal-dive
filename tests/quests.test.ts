@@ -1,3 +1,4 @@
+import { depthList, RIVALS } from '../data/rivals.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FOE } from '../data/foes.ts';
@@ -108,4 +109,11 @@ test('saves from before this update keep everything and get the new fields', () 
   for (const [k, v] of Object.entries(old)) assert.deepEqual(s[k as keyof Save], v, k);
   assert.deepEqual([s.trophies, s.xp, s.claimed, s.tally], [[], 0, [], {}]);
   assert.deepEqual(fromStored(JSON.parse(JSON.stringify(s))), s);
+});
+
+test('the depth list: the player moves up with every deeper dive and can become number one', () => {
+  const rank = (m: number) => depthList('Kal', m).findIndex((p) => p.you) + 1;
+  assert.equal(rank(0), RIVALS.length + 1);
+  for (const [i, [, m]] of RIVALS.entries()) { assert.equal(rank(m), i + 1); assert.ok(m < 2000 && m > (RIVALS[i + 1]?.[1] ?? 0)); }
+  assert.equal(rank(1999), 1);
 });

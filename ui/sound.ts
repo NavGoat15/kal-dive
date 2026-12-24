@@ -2,6 +2,12 @@
 let audio: AudioContext | null = null;
 let soundOn = true, musicOn = true;
 
+/** Getting the loudspeaker ready can block the phone for a moment, so it happens behind the opening screen and not at the first dive. */
+export function prepareSound() {
+  try { audio ??= new AudioContext(); } catch { /* no sound on this phone */ }
+}
+addEventListener('click', () => wakeSound(), { once: true, capture: true }); // the very first press, wherever it is
+
 /** Phones only allow sound that begins with a touch, so call this when the finger goes down. */
 export function wakeSound() {
   try {

@@ -1,7 +1,8 @@
-// Story, side quests, daily missions and medals.
-import { useState } from 'react';
+// Story, side quests, daily missions, medals and the depth list.
+import { useRef, useState, type ComponentRef } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { ACHIEVEMENTS, MEDALS, PEOPLE, type Quest } from '../data/quests';
+import { depthList } from '../data/rivals';
 import { ZONES } from '../data/zones';
 import { bonusReady, claim, claimBonus, claimDaily, claimMedal, dailyCoins, dailyList, isDone, medalCoins, medalGot, medalOf, progress, questXp, sideNow, storyNow } from '../game/quests';
 import type { Save } from '../game/save';
@@ -11,7 +12,7 @@ import { sfx } from './sound';
 const MEDAL_COLOR = ['#4A5D66', '#A8704A', '#A9B6B8', '#D0A04A'];
 
 export function Quests({ save, setSave }: { save: Save; setSave: (s: Save) => void }) {
-  const [tab, setTab] = useState<'Quests' | 'Daily' | 'Medals'>('Quests');
+  const [tab, setTab] = useState<'Quests' | 'Daily' | 'Medals' | 'Ranks'>('Quests');
   const take = (next: Save) => { if (next !== save) { sfx('win'); setSave(next); } };
   const story = storyNow(save), side = sideNow(save), daily = dailyList(save);
   const marks = {
@@ -36,7 +37,7 @@ export function Quests({ save, setSave }: { save: Save; setSave: (s: Save) => vo
   };
   return (
     <View style={{ flex: 1 }}>
-      <Tabs names={['Quests', 'Daily', 'Medals'] as const} now={tab} coins={save.coins} marks={marks} onPick={setTab} />
+      <Tabs names={['Quests', 'Daily', 'Medals', 'Ranks'] as const} now={tab} coins={save.coins} marks={marks} onPick={setTab} />
       <ScrollView key={tab} contentContainerStyle={TWO}>
         {tab === 'Quests' && (
           <>
@@ -63,6 +64,7 @@ export function Quests({ save, setSave }: { save: Save; setSave: (s: Save) => vo
             </Card>
           </>
         )}
+        {tab === 'Ranks' && <Ranks save={save} />}
         {tab === 'Medals' && ACHIEVEMENTS.map((a) => {
           const got = medalGot(save, a), next = Math.min(got, 2), have = progress(save, a.key), ready = medalOf(save, a) > got;
           return (
@@ -82,7 +84,37 @@ export function Quests({ save, setSave }: { save: Save; setSave: (s: Save) => vo
   );
 }
 
+/** Everybody's deepest dive. */
+function Ranks({ save }: { save: Save }) {
+  const list = depthList(save.look?.name ?? '', save.deepest), mine = list.findIndex((p) => p.you), ahead = list[mine - 1];
+  const row = useRef<ComponentRef<typeof View>>(null);
+  const meters = (m: number) => `${m > 0 && m < 100 && m % 1 ? m.toFixed(1) : Math.floor(m).toLocaleString('en-US')} m`;
+  return (
+    <>
+      <Card style={[s.head, FULL, { borderColor: '#8A6B36' }]}>
+        {save.look && <View style={s.face}><Avatar look={save.look} size={56} /></View>}
+        <View style={{ flex: 1 }}>
+          <T bold size={20}>You are number {mine + 1} of {list.length}</T>
+          <T color="#E9C48C">{ahead ? `Dive to ${Math.floor(ahead.meters) + 1} m to pass ${ahead.name}` : 'Nobody has ever been deeper than you'}</T>
+        </View>
+        <Button title="Show me" size={13} onPress={() => (row.current as unknown as Element).scrollIntoView({ block: 'center', behavior: 'smooth' })} />
+      </Card>
+      <T bold caps size={14} color={C.soft} style={FULL}>Deepest divers of the harbor</T>
+      <Card style={[FULL, { padding: 0, overflow: 'hidden' }]}>
+        {list.map((p, i) => (
+          <View key={p.name + i} ref={p.you ? row : undefined} style={[s.rank, i > 0 && { borderTopWidth: 1, borderTopColor: C.line }, p.you && { backgroundColor: '#3A2A16' }]}>
+            <T bold size={17} color={i < 3 ? MEDAL_COLOR[3 - i] : C.soft} style={{ width: 34 }}>{i + 1}</T>
+            <T bold size={16} lines={1} style={{ flex: 1 }}>{p.name}{p.you && p.name !== 'You' ? ' (you)' : ''}</T>
+            <T bold size={16} color={p.you ? '#E9C48C' : C.ink}>{meters(p.meters)}</T>
+          </View>
+        ))}
+      </Card>
+    </>
+  );
+}
+
 const s = StyleSheet.create({
+  rank: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 38, paddingHorizontal: 14 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   face: { borderWidth: 1, borderColor: '#6E7B80', borderRadius: 4 },
   goal: { flexDirection: 'row', alignItems: 'center', gap: 10 },

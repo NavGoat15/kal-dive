@@ -167,6 +167,11 @@ export function Animated2D({ width, height, sharp, opaque = false, draw }: { wid
   return <canvas ref={canvas} style={{ width, height, display: 'block', pointerEvents: 'none' }} />;
 }
 
+/** Covers the screen while a dive is prepared, so the player never sees a sea that stands still. */
+export function GoingDown({ gone = false }: { gone?: boolean }) {
+  return <div className={gone ? 'going gone' : 'going'}><Icon name="Home" size={64} color="#B5532A" /><T bold caps size={22}>Going down</T><span><i /></span></div>;
+}
+
 /** The parts of one diver, drawn again only when the look or gear changes. `like` and `changed`: see bakeDiver. */
 export function useDiver(gear: GearLevels, look: Look, res: number, like?: DiverParts, changed?: Slot): DiverParts {
   const key = JSON.stringify([gear, { ...look, name: '' }, res]);

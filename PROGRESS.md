@@ -55,6 +55,9 @@ Safe point before it: git tag `backup-before-landscape`.
 - **Shop advice** (`shoppingList` in `game/save.ts`): up to three things the coins can pay for together, straight to the best affordable level; the next suit once bag, air, fins, weapon and light are up to date; a weapon a bit earlier when a boss blocks the next suit. With too few coins: what to save for.
 - **Shop boxes** go from Basic at the top down to Mythic, locked ones as dark shapes. Supplies go from cheap to expensive. Quests name the gear to own instead of a level.
 
+- **Start of a dive:** `GoingDown` covers the screen from the press until the dive clock runs, so the sea never stands still. The sound is prepared behind the opening screen (`prepareSound`), because that blocked the first dive for up to a second. The wait for calm frames must accept 30 per second (battery saving).
+- **Ranks** (tab on Quests, `data/rivals.ts`): invented harbor divers sorted by deepest dive. Not real players.
+
 ## Not checked
 - Never tried on a real phone or by ear: sounds and music were only checked for errors.
 - The balance numbers come from simulated players, not from people.

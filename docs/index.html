@@ -34,6 +34,13 @@
     @media (orientation: portrait) { #turn { display: flex; } }
     .glow { position: absolute; inset: -4px; border: 3px solid #F2B45A; border-radius: 6px; pointer-events: none; z-index: 9; animation: glow 0.9s ease-in-out infinite alternate; }
     @keyframes glow { from { opacity: 1; } to { opacity: 0.25; } }
+    /* These two run on the graphics chip, so they keep moving while the dive is being prepared. */
+    .going { position: absolute; inset: 0; z-index: 60; background: #050B0F; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; pointer-events: none; }
+    .going.gone { opacity: 0; visibility: hidden; transition: opacity 0.3s, visibility 0.3s; }
+    .going span { width: 170px; height: 3px; background: #22343A; overflow: hidden; }
+    .going i { display: block; width: 60px; height: 3px; background: #B5532A; animation: going 0.9s linear infinite; }
+    .going.gone i { animation: none; }
+    @keyframes going { from { transform: translateX(-60px); } to { transform: translateX(170px); } }
   </style>
 </head>
 <body>
@@ -49,6 +56,6 @@
     <span>2. Tap the lock with the round arrow, so it is off.</span>
     <span>3. Come back here and turn your phone.</span>
   </div>
-<script src="/kal-dive/_expo/static/js/web/index-d60ddd09a2ea6ca9d0551533dc06996e.js" defer></script>
+<script src="/kal-dive/_expo/static/js/web/index-dcbe04b659c3a851edc72b7a68afd23f.js" defer></script>
 </body>
 </html>

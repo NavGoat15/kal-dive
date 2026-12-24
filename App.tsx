@@ -15,7 +15,7 @@ import { DiveScreen, diveRes } from './ui/DiveScreen';
 import { Fps } from './ui/Fps';
 import { Gate } from './ui/Gate';
 import { Home } from './ui/Home';
-import { Button, C, Glow, Glowing, Icon, Mark, setBigText, Sheet, T, type Page } from './ui/kit';
+import { Button, C, Glow, Glowing, GoingDown, Icon, Mark, setBigText, Sheet, T, type Page } from './ui/kit';
 import { LookEditor } from './ui/LookEditor';
 import { MapPage } from './ui/MapPage';
 import { Market } from './ui/Market';
@@ -104,9 +104,13 @@ function Pages({ onFps }: { onFps: (on: boolean) => void }) {
     const go = () => { setLoading(false); setDiveNumber((n) => n + 1); setMode('dive'); };
     wakeSound();
     setAsking(false);
-    if (warmDive(diveRes(height))) return go();
-    setLoading(true); // not all pictures are drawn yet: show that first, then do the rest
-    setTimeout(go, 60);
+    setLoading(true);
+    const work = () => { // whatever Home has not drawn yet, in small steps
+      const start = performance.now();
+      while (performance.now() - start < 40) if (warmDive(diveRes(height))) return go();
+      setTimeout(work, 0);
+    };
+    setTimeout(work, 50); // the cover must be on screen first
   };
   const startDive = () => (save.tutor !== 'dive' && save.startFrom > SUIT_SAFE_DEPTH[save.gear.suit] ? setAsking(true) : reallyDive());
   const warning = asking && (
@@ -117,7 +121,7 @@ function Pages({ onFps }: { onFps: (on: boolean) => void }) {
       <Button title="Go back" onPress={() => setAsking(false)} />
     </Sheet>
   );
-  const wait = loading && <View style={[StyleSheet.absoluteFill, { zIndex: 60, backgroundColor: '#050B0F', alignItems: 'center', justifyContent: 'center', gap: 14 }]}><Icon name="Home" size={64} color="#B5532A" /><T bold caps size={22}>Going down</T></View>;
+  const wait = loading && <GoingDown />;
   // The story is over: show its last page once
   const ending = !save.ended && save.claimed.includes('s5-4');
   const show: Moment[] = ending ? [...moments, { kind: 'end', n: 0 }] : moments;
@@ -135,10 +139,10 @@ function Pages({ onFps }: { onFps: (on: boolean) => void }) {
 
   if (mode === 'dive') {
     return (
-      <Animated.View key={diveNumber} entering={FadeIn.duration(350)} style={{ flex: 1 }}>
+      <View key={diveNumber} style={{ flex: 1 }}>
         <StatusBar style="light" />
         <DiveScreen save={save} look={look} setSave={setSave} onEnd={(d) => { const after = finishDive(save, d); setSave(after); setLast({ dive: d, before: save }); setMoments(momentsOf(save, after)); setMode('results'); }} />
-      </Animated.View>
+      </View>
     );
   }
   if (mode === 'results' && last) {

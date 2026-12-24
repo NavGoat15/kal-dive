@@ -15,7 +15,7 @@ import { CAVES, depthOf, makeDive, rescue, step, useKit as spendKit, wayHome, ty
 import { perksOf, storyNow } from '../game/quests';
 import { ownedGear, type Save } from '../game/save';
 import { DIVE_LESSONS, mayGoHome, maySkip, protect } from '../game/tutor';
-import { Animated2D, Button, C, Coins, GearIcon, Glow, Glowing, Icon, Sheet, sharpness, SupplyIcon, T } from './kit';
+import { Animated2D, Button, C, Coins, GearIcon, Glow, Glowing, GoingDown, Icon, Sheet, sharpness, SupplyIcon, T } from './kit';
 import { useScreen } from './screen';
 import { Settings } from './Settings';
 import { setMood, sfx, sleepSound, wakeSound, type Sfx } from './sound';
@@ -234,6 +234,7 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
   const mood = useRef(0);
   useEffect(() => () => setMood(0), []);
   const warm = useRef({ frames: 0, calm: 0 });
+  const [ready, setReady] = useState(false);
   const ended = useRef(false);
   const vibrate = save.vibration;
 
@@ -326,11 +327,13 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
   return (
     <View style={{ flex: 1, backgroundColor: '#0A1A22' }}>
           <Animated2D width={width} height={height} sharp={sharpness(2)} opaque draw={(ctx, dt) => {
-          // The dive clock starts once the graphics chip has seen everything and runs calmly (at most about 1 second)
+          // Behind the cover: the dive starts once the graphics chip has seen everything and runs calmly.
+          // 45 ms, because phones that save battery only draw 30 times a second and must not wait for more.
           const g = warm.current;
-          if (g.calm < 5 && g.frames < 60) {
+          if (g.calm < 3 && g.frames < 24) {
             if (g.frames++ < 3) warmUp(ctx, dive, view, width, height);
-            g.calm = g.frames > 3 && dt < 0.025 ? g.calm + 1 : 0;
+            g.calm = g.frames > 3 && dt < 0.045 ? g.calm + 1 : 0;
+            if (g.calm >= 3 || g.frames >= 24) setReady(true);
             dt = 0;
           } else frame(dt);
           drawDive(ctx, dive, view, width, height, paused ? 0 : dt);
@@ -356,6 +359,8 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
       </Glowing.Provider>
       {/* The reward picture is made now, unseen, so opening the chest does not have to wait for it */}
       {reward.gear && <View pointerEvents="none" style={{ position: 'absolute', opacity: 0 }}><GearIcon {...reward.gear} size={64} /></View>}
+
+      <GoingDown gone={ready} />
 
       {paused === 'menu' && (
         <Sheet title="Paused" onClose={() => setPaused(null)}>
