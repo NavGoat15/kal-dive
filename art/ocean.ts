@@ -246,8 +246,10 @@ let started: { res: number; atlas: Atlas } | null = null;
 
 /** The shared pieces of every dive. Whatever `warmDive` has not finished yet is drawn now. */
 function getCommon(res: number, allowed = Infinity): Common {
-  if (common?.res === res) return common;
-  if (started?.res !== res) {
+  if (common?.res === res && started?.atlas.alive()) return common;
+  // Another size, or the finished pictures are gone: everything again. Keeping the old `common` here made dives invisible.
+  if (started?.res !== res || common) {
+    common = null;
     started?.atlas.free();
     started = { res, atlas: new Atlas() };
   }

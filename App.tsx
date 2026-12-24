@@ -13,7 +13,7 @@ import { Celebrate, momentsOf, Opening, type Moment } from './ui/Celebrate';
 import { DiverPage } from './ui/DiverPage';
 import { DiveScreen, diveRes } from './ui/DiveScreen';
 import { Fps } from './ui/Fps';
-import { Gate, TurnPhone } from './ui/Gate';
+import { Gate } from './ui/Gate';
 import { Home } from './ui/Home';
 import { Button, C, Glow, Glowing, Icon, Mark, setBigText, Sheet, T, type Page } from './ui/kit';
 import { LookEditor } from './ui/LookEditor';
@@ -33,7 +33,7 @@ const PAGES: Page[] = ['Diver', 'Quests', 'Home', 'Market', 'Map'];
 /** The game, with the speed meter on top when it is switched on in Settings. */
 function Game() {
   const [fps, setFps] = useState(false);
-  return <><Pages onFps={setFps} />{fps && <Fps />}<TurnPhone /><Opening /></>;
+  return <><Pages onFps={setFps} />{fps && <Fps />}<Opening /></>;
 }
 
 function Pages({ onFps }: { onFps: (on: boolean) => void }) {
@@ -94,7 +94,7 @@ function Pages({ onFps }: { onFps: (on: boolean) => void }) {
     return (
       <Animated.View entering={FadeIn.duration(300)} style={{ flex: 1 }}>
         <StatusBar style="light" />
-        <LookEditor look={look} gear={save.gear} onDone={(l) => { setSave({ ...save, look: l }); setMode('menu'); }} onCancel={look ? () => setMode('menu') : undefined} />
+        <LookEditor look={look} gear={save.gear} onDone={(l) => { setSave({ ...save, look: l }); setMode('menu'); }} onSaved={setSave} onCancel={look ? () => setMode('menu') : undefined} />
       </Animated.View>
     );
   }

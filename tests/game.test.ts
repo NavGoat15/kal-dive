@@ -5,7 +5,8 @@ import { itemOf, JOB, SLOTS, STATS, statsOf, type GearPiece, type Item, type Sta
 import { ZONE_INCOME } from '../data/tuning.ts';
 import { depthAt, yAtDepth, CHECKPOINTS, wallLeft, wallRight, ZONE_Y, ZONES } from '../data/zones.ts';
 import { bagValue, BUILT_BOTTOM, DIVER_R, ledgeGap, makeDive, rescue, rollGear, ROPE_X, step, type Dive } from '../game/dive.ts';
-import { buy, canBuy, equip, isLocked, nextBuy, nextSuit, ownedGear, owns, seen, shoppingList, toBuy, toEquip, toSell, finishDive, fromStored, NEW_SAVE, sellAll, sellOne, sellSpare, type Save } from '../game/save.ts';
+import { buy, canBuy, equip, isLocked, nextBuy, nextSuit, ownedGear, owns, seen, saveCode, fromCode, shoppingList, toBuy, toEquip, toSell, finishDive, fromStored, NEW_SAVE, sellAll, sellOne, sellSpare, type Save } from '../game/save.ts';
+import { PRESETS } from '../data/looks.ts';
 import { seeded } from './seeded.ts';
 
 const dive = (s: Save, seed = 1, start = 0) => makeDive(s.gear, start, s.checkpoints, s.found, seeded(seed));
@@ -244,4 +245,10 @@ test('the bar on Home shows the next suit, its boss, and disappears after the la
   assert.deepEqual([at(3, 1e6)!.boss, at(3, 1e6)!.ready], [2, false]);
   assert.equal(at(3, 1e6, [2])!.ready, true);
   assert.equal(at(6, 1e6), undefined);
+});
+
+test('a game can be carried to another icon as text', () => {
+  const s: Save = { ...NEW_SAVE, look: { ...PRESETS[0], name: 'קל ü' }, coins: 3228, tutor: 'done', stash: { seashell: 2 } };
+  assert.deepEqual(fromCode(` ${saveCode(s)}\n`), fromStored(JSON.parse(JSON.stringify(s))));
+  for (const bad of ['', 'hello', 'KALDIVE', 'KALDIVEabc', saveCode(s).slice(0, -9), saveCode(NEW_SAVE)]) assert.equal(fromCode(bad), null);
 });

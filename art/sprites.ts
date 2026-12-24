@@ -85,6 +85,7 @@ export class Atlas {
       page.width = page.height = this.size;
       this.pages.push(page);
       this.ctx = context(page);
+      this.ctx.fillRect(this.size - 1, this.size - 1, 1, 1); // a corner no drawing uses, see `alive`
       this.x = this.y = this.row = 0;
     }
     const sprite = { page: this.pages[this.pages.length - 1], sx: this.x, sy: this.y, sw, sh, x, y, w, h };
@@ -92,6 +93,17 @@ export class Atlas {
     this.row = Math.max(this.row, sh + 2);
     this.done.set(key, sprite);
     return sprite;
+  }
+
+  /** False when the pictures were given back, or when the phone threw them away while the game was in the background. */
+  alive() {
+    const probe = document.createElement('canvas');
+    probe.width = this.pages.length;
+    probe.height = 1;
+    const ctx = probe.getContext('2d', { willReadFrequently: true })!;
+    if (!this.pages.length || this.pages.some((p) => !p.width)) return false;
+    this.pages.forEach((p, i) => ctx.drawImage(p, this.size - 1, this.size - 1, 1, 1, i, 0, 1, 1));
+    return ctx.getImageData(0, 0, this.pages.length, 1).data.every((v, i) => i % 4 !== 3 || v > 0);
   }
 
   /** Give the memory back right away; phones do not do that quickly by themselves. */

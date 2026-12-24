@@ -51,6 +51,14 @@ export const NEW_SAVE: Save = {
 };
 
 /** Fill in anything missing, so saves from older versions of the game keep working. */
+/** The whole game as text, to carry it to another icon or phone. */
+export const saveCode = (s: Save) => `KALDIVE${btoa(encodeURIComponent(JSON.stringify(s)))}`;
+export function fromCode(text: string): Save | null {
+  try {
+    const raw = JSON.parse(decodeURIComponent(atob(/KALDIVE([\w+/=]+)/.exec(text.replace(/\s/g, ''))![1])));
+    return raw.look && raw.gear && Number.isFinite(raw.coins) ? fromStored(raw) : null;
+  } catch { return null; }
+}
 export function fromStored(raw: Partial<Save>): Save {
   const gear = { ...NEW_SAVE.gear, ...raw.gear };
   // Before the dive shop, a better spare could only come from a chest and always had a red "!"

@@ -4,8 +4,9 @@ import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native
 import { drawDiver } from '../art/diver';
 import { standPose } from '../art/swim';
 import type { GearLevels } from '../data/gear';
+import { fromCode, type Save } from '../game/save';
 import { BEARDS, BODIES, BROWS, EYE_COLORS, EYES, HAIR_COLORS, HAIRS, MOUTHS, NOSES, PRESETS, SKINS, type Look } from '../data/looks';
-import { Animated2D, Avatar, Button, C, FONT, sharpness, T, useDiver } from './kit';
+import { Animated2D, Avatar, Button, C, FONT, Sheet, sharpness, T, useDiver } from './kit';
 import { useScreen } from './screen';
 
 const PARTS = [
@@ -26,14 +27,16 @@ const swatch = (key: string, id: string) =>
 
 const sameFace = (a: Look, b: Look) => PARTS.every(({ key }) => a[key] === b[key]);
 
-export function LookEditor({ look, gear, onDone, onCancel }: { look: Look | null; gear: GearLevels; onDone: (l: Look) => void; onCancel?: () => void }) {
+export function LookEditor({ look, gear, onDone, onCancel, onSaved }: { onSaved: (s: Save) => void; look: Look | null; gear: GearLevels; onDone: (l: Look) => void; onCancel?: () => void }) {
   const { width, height, inset } = useScreen();
   const [draft, setDraft] = useState<Look>(look ?? PRESETS[0]);
   const [tab, setTab] = useState<'ready' | (typeof PARTS)[number]['key']>('ready');
+  const [paste, setPaste] = useState<null | 'ask' | 'wrong'>(null);
+  const tryCode = (text: string) => { const s = fromCode(text); if (s) onSaved(s); else setPaste('wrong'); };
   const time = useRef(0);
   const part = PARTS.find((p) => p.key === tab);
   const w = Math.round(Math.min(width * 0.4, 360));
-  const stage = Math.round(Math.max(120, height - inset.top - inset.bottom - 196)); // what the title, name and button leave free
+  const stage = Math.round(Math.max(120, height - inset.top - inset.bottom - (look ? 196 : 236))); // what the title, name and button leave free
   // Bare face while editing, so masks and hoses do not hide what you choose
   const bare = { ...gear, mask: 0, breathing: 0, weapon: 0 };
   const k = stage / 118;
@@ -58,6 +61,16 @@ export function LookEditor({ look, gear, onDone, onCancel }: { look: Look | null
         <TextInput value={draft.name} onChangeText={(name) => setDraft({ ...draft, name })} maxLength={14} placeholder="Diver name" placeholderTextColor={C.soft}
           accessibilityLabel="Diver name" autoCorrect={false} returnKeyType="done" style={s.name} />
         <Button kind="main" title={look ? 'Save' : 'Start playing'} size={19} style={{ marginHorizontal: 14, minHeight: 54, marginTop: 10 }} onPress={() => onDone({ ...draft, name: draft.name.trim() })} />
+        {!look && <Button kind="quiet" title="I already have a game" size={14} style={{ marginHorizontal: 14, minHeight: 36, paddingVertical: 2, marginTop: 6 }} onPress={() => setPaste('ask')} />}
+        {paste && (
+          <Sheet title="Bring your game here" onClose={() => setPaste(null)}>
+            <T>First open your old icon: Settings, “Move my game”, “Copy my game”. Then press this button and allow pasting.</T>
+            <Button kind="main" title="Paste my game" onPress={() => navigator.clipboard.readText().then(tryCode, () => setPaste('wrong'))} />
+            {paste === 'wrong' && <T bold color={C.bad}>No game found in what you copied. Copy it again in the old icon, or paste it into this box.</T>}
+            {paste === 'wrong' && <TextInput placeholder="Paste here" placeholderTextColor={C.soft} accessibilityLabel="Your copied game" onChangeText={tryCode} style={s.name} />}
+            <Button title="Back" onPress={() => setPaste(null)} />
+          </Sheet>
+        )}
       </View>
       <View style={[s.panel, { paddingRight: inset.right }]}>
         <View>

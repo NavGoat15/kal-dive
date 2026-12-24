@@ -7,6 +7,8 @@
   <meta name="theme-color" content="#0A1218">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <!-- Without this, iPhones keep an empty strip as tall as the clock when the game lies sideways. Only read when the icon is added. -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Kal Dive">
   <link rel="preload" href="font-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="manifest" href="manifest.json">
@@ -23,14 +25,13 @@
     #root { display: flex; flex: 1; height: 100%; }
     #loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 30px; text-align: center; font-size: 26px; font-weight: 700; letter-spacing: 6px; text-transform: uppercase; }
     #root:not(:empty) ~ #loading { display: none; }
-    /* The game is always wide. iPhones do not let a website turn the screen, so while the phone is held upright the page itself is turned.
-       ui/screen.ts reads these four numbers and turns touches the same way. */
     :root { --top: env(safe-area-inset-top, 0px); --right: env(safe-area-inset-right, 0px); --bottom: env(safe-area-inset-bottom, 0px); --left: env(safe-area-inset-left, 0px); }
-    @media (orientation: portrait) {
-      :root { --top: env(safe-area-inset-right, 0px); --right: env(safe-area-inset-bottom, 0px); --bottom: env(safe-area-inset-left, 0px); --left: env(safe-area-inset-top, 0px); }
-      body { inset: auto; top: 0; left: 100%; width: 100vh; width: 100dvh; height: 100vw; transform-origin: 0 0; transform: rotate(90deg); }
-      body * { touch-action: none !important; } /* lists are scrolled by ui/screen.ts */
-    }
+    /* The game is only played sideways. Upright this covers everything; ui/screen.ts keeps the game's size and pauses a dive meanwhile. */
+    #turn { display: none; position: fixed; inset: 0; z-index: 10001; background: #0A1218; flex-direction: column; justify-content: center; gap: 14px; padding: calc(var(--top) + 20px) 28px calc(var(--bottom) + 20px); font-size: 20px; line-height: 1.35; }
+    #turn b { font-size: 30px; text-transform: uppercase; letter-spacing: 1px; line-height: 1.15; }
+    #turn i { font-style: normal; font-weight: 700; color: #E9C48C; margin-top: 10px; }
+    #turn svg { width: 92px; height: 92px; margin-bottom: 8px; }
+    @media (orientation: portrait) { #turn { display: flex; } }
     .glow { position: absolute; inset: -4px; border: 3px solid #F2B45A; border-radius: 6px; pointer-events: none; z-index: 9; animation: glow 0.9s ease-in-out infinite alternate; }
     @keyframes glow { from { opacity: 1; } to { opacity: 0.25; } }
   </style>
@@ -39,6 +40,15 @@
   <noscript>Kal Dive needs JavaScript.</noscript>
   <div id="root"></div>
   <div id="loading">Kal Dive</div>
-<script src="/kal-dive/_expo/static/js/web/index-4e6913996961ddfe31c093ce02fe3803.js" defer></script>
+  <div id="turn" role="alert">
+    <svg viewBox="0 0 92 92" fill="none" stroke="#D8D3C4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="44" width="76" height="40" rx="7"/><path d="M75 58v12"/><path d="M22 32a26 26 0 0 1 40-14" stroke="#B5532A"/><path d="M64 6v13H51" stroke="#B5532A"/></svg>
+    <b>Turn your phone sideways</b>
+    <span>Kal Dive is only played sideways.</span>
+    <i>It does not turn?</i>
+    <span>1. Swipe down from the top right corner of your iPhone.</span>
+    <span>2. Tap the lock with the round arrow, so it is off.</span>
+    <span>3. Come back here and turn your phone.</span>
+  </div>
+<script src="/kal-dive/_expo/static/js/web/index-d60ddd09a2ea6ca9d0551533dc06996e.js" defer></script>
 </body>
 </html>

@@ -45,11 +45,13 @@ Safe point before it: git tag `backup-before-full-game`.
 
 ## Wide screen, tutorial and shop order (user asked on 2026-12-24)
 Safe point before it: git tag `backup-before-landscape`.
-- **The game is always wide.** iPhones do not let a website turn the screen, so while the phone is upright `public/index.html` turns the whole page 90 degrees. Sizes, safe edges and touches must come from `ui/screen.ts` (`useScreen`, `fingerAt`), never from the window. Browsers do not scroll a turned page, so that file also scrolls the lists.
+- **The game is only played sideways** (user's wish). Upright, `#turn` in `public/index.html` covers everything; `ui/screen.ts` then keeps the last size and a dive pauses. There is no turned page any more.
+- **Strip at the top on iPhone:** without `apple-mobile-web-app-status-bar-style: black-translucent` iOS keeps the height of the clock empty when sideways. iOS reads that line only when the icon is added, and a new icon has its own empty storage. So Settings has "Move my game" (`saveCode`) and the first screen "I already have a game" (`fromCode`).
+- **Invisible dive (fixed):** turning the phone changed the picture size and freed the shared pictures while `common` still pointed at them. `getCommon` now forgets `common`, and `Atlas.alive` also notices pictures the phone threw away in the background.
 - The view is `VIEW_HEIGHT` 640 units tall; its width follows the phone. The menu is a rail on the right (`RAIL`).
 - Dive: joystick bottom left, attack bottom right, bars top left, settings (gear, also pauses) top right. "Joystick on the right" in Settings swaps the sides (still stored as `lefty`).
 - **Tutorial** (`game/tutor.ts`, save field `tutor`): guided dive, sell, buy, last tips. Air waits and health stays during the lessons. It is forced (user's wish): `ui/Gate.tsx` swallows every press that is not on something with a `Glow`, so each lesson must make the right thing glow. No Skip for new players. Players who have dived before do not get it; Settings > How to play starts it again. `Glow name=...` marks what a lesson points at.
-- **Clock and wifi:** iOS ignores the manifest's orientation and has no way to hide the status bar for websites; it hides it itself when the phone really lies sideways (rotation lock off). `TurnPhone` explains this whenever the game is upright. The turned page stays as the fallback.
+- **Clock and wifi:** iOS ignores the manifest's orientation and cannot hide the status bar for websites; it hides it itself when the phone lies sideways (rotation lock off).
 - **Shop advice** (`shoppingList` in `game/save.ts`): up to three things the coins can pay for together, straight to the best affordable level; the next suit once bag, air, fins, weapon and light are up to date; a weapon a bit earlier when a boss blocks the next suit. With too few coins: what to save for.
 - **Shop boxes** go from Basic at the top down to Mythic, locked ones as dark shapes. Supplies go from cheap to expensive. Quests name the gear to own instead of a level.
 

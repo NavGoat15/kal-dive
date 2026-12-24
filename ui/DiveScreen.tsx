@@ -16,7 +16,7 @@ import { perksOf, storyNow } from '../game/quests';
 import { ownedGear, type Save } from '../game/save';
 import { DIVE_LESSONS, mayGoHome, maySkip, protect } from '../game/tutor';
 import { Animated2D, Button, C, Coins, GearIcon, Glow, Glowing, Icon, Sheet, sharpness, SupplyIcon, T } from './kit';
-import { fingerAt, useScreen } from './screen';
+import { useScreen } from './screen';
 import { Settings } from './Settings';
 import { setMood, sfx, sleepSound, wakeSound, type Sfx } from './sound';
 
@@ -91,21 +91,21 @@ const Messages = memo(function Messages({ show, first }: { show: RefObject<(t: T
 const Bar = memo(function Bar({ icon, color, value, max, part }: { icon: 'heart' | 'air'; color: string; value: number; max: number; part: number }) {
   return (
     <View style={s.barRow} accessibilityLabel={`${icon === 'heart' ? 'Health' : 'Air'} ${value} of ${max}`}>
-      <Icon name={icon} size={20} color={C.ink} />
+      <Icon name={icon} size={13} color={C.ink} />
       <View style={s.bar}>
         <View style={[s.barFill, { backgroundColor: color, width: `${part}%` }]} />
       </View>
-      <T bold size={13} color={C.ink} style={{ width: 34 }}>{value}</T>
+      <T bold size={11} color={C.ink} style={{ width: 22 }}>{value}</T>
     </View>
   );
 });
 
 const BagChip = memo(function BagChip({ n, max }: { n: number; max: number }) {
   const color = n >= max ? C.gold : C.ink;
-  return <View style={s.chip}><Icon name="bag" size={20} color={color} /><T bold size={16} color={color}>{n}/{max}</T></View>;
+  return <View style={s.chip}><Icon name="bag" size={13} color={color} /><T bold size={12} color={color}>{n}/{max}</T></View>;
 });
 const CoinChip = memo(function CoinChip({ n }: { n: number }) {
-  return <View style={s.chip}><Coins n={n} size={16} color={C.ink} /></View>;
+  return <View style={s.chip}><Coins n={n} size={12} color={C.ink} /></View>;
 });
 
 /** Everything on screen that depends on the dive. Compared field by field, and only redrawn when one changed. */
@@ -152,18 +152,18 @@ const Hud = memo(function Hud({ dive, save, lesson, update, onPause, onHome }: {
         </View>
         <View style={s.info}>
         <View style={s.chip}>
-          <T bold size={17} color={now.deep ? C.red : C.ink}>{now.depth}</T>
-          {now.angle !== null && <View style={{ transform: [{ rotate: `${now.angle}deg` }] }}><Icon name="arrow" size={20} color={C.gold} /></View>}
+          <T bold size={12} color={now.deep ? C.red : C.ink}>{now.depth}</T>
+          {now.angle !== null && <View style={{ transform: [{ rotate: `${now.angle}deg` }] }}><Icon name="arrow" size={14} color={C.gold} /></View>}
         </View>
         <View><BagChip n={now.bag} max={dive.bagMax} /><Glow name="bag" /></View>
         <CoinChip n={now.coins} />
-        {now.key && <View style={s.chip}><T bold size={15} color={C.gold}>Key</T></View>}
-        {now.busy !== '' && <View style={s.chip}><T bold size={15} color={C.good}>{now.busy}</T></View>}
+        {now.key && <View style={s.chip}><T bold size={12} color={C.gold}>Key</T></View>}
+        {now.busy !== '' && <View style={s.chip}><T bold size={12} color={C.good}>{now.busy}</T></View>}
         </View>
-        {quest && lesson === null && <View style={s.quest}><T size={13} bold color="#E9C48C" lines={1}>{quest.goal}</T></View>}
+        {quest && lesson === null && <View style={s.quest}><T size={11} bold color="#E9C48C" lines={1}>{quest.goal}</T></View>}
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel="Pause and settings" hitSlop={10} onPress={onPause} style={[s.pause, { top: inset.top + 8, right: inset.right + 10 }]}>
-        <Icon name="gear" size={28} color={C.ink} />
+        <Icon name="gear" size={22} color={C.ink} />
       </Pressable>
       {now.boss !== '' && (
         <View pointerEvents="none" style={[s.boss, { top: inset.top + 8 }]}>
@@ -214,7 +214,7 @@ const EVENT_SOUND: Partial<Record<DiveEvent['type'], Sfx>> = {
 };
 
 export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: Look; setSave: (s: Save) => void; onEnd: (d: Dive) => void }) {
-  const { width, height, inset } = useScreen();
+  const { width, height, inset, upright } = useScreen();
   const teaching = save.tutor === 'dive';
   const [lesson, setLesson] = useState(0);
   // Everything heavy happens here, before the dive clock starts
@@ -290,6 +290,8 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
     return () => { back.remove(); app.remove(); };
   }, []);
 
+  useEffect(() => { if (upright) setPaused((p) => p ?? 'menu'); }, [upright]);
+
   // The joystick rests in its corner. A thumb that lands beside it brings it along, until it lets go.
   const rest = { x: save.lefty ? width - inset.right - 100 : inset.left + 100, y: height - inset.bottom - 86 };
   const base = useRef(rest), finger = useRef<number | null>(null);
@@ -309,12 +311,12 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
       if (finger.current !== null) return;
       finger.current = e.nativeEvent.pointerId as number;
       (e.target as unknown as Element).setPointerCapture(finger.current); // a mouse may leave this half of the screen
-      const p = fingerAt(e.nativeEvent);
+      const p = { x: e.nativeEvent.clientX as number, y: e.nativeEvent.clientY as number };
       if (Math.hypot(p.x - rest.x, p.y - rest.y) > BASE) place(p.x, p.y);
       shown.value = 1;
       drag(p);
     },
-    onPointerMove: (e: PointerEvent) => { if (e.nativeEvent.pointerId === finger.current) drag(fingerAt(e.nativeEvent)); },
+    onPointerMove: (e: PointerEvent) => { if (e.nativeEvent.pointerId === finger.current) drag({ x: e.nativeEvent.clientX as number, y: e.nativeEvent.clientY as number }); },
     onPointerUp: (e: PointerEvent) => { if (e.nativeEvent.pointerId === finger.current) release(); },
     onPointerCancel: (e: PointerEvent) => { if (e.nativeEvent.pointerId === finger.current) release(); },
   };
@@ -343,7 +345,7 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
       <Hud lesson={teaching ? lesson : null} dive={dive} save={save} update={updateHud} onPause={pause} onHome={home} />
       <View pointerEvents="none" style={[s.middle, { top: inset.top + (teaching ? 92 : 56) }]}><Messages show={showToast} first={reward} /></View>
       {teaching && (
-        <View pointerEvents="box-none" style={{ position: 'absolute', top: inset.top + 8, left: inset.left + 256, right: inset.right + 74 }}>
+        <View pointerEvents="box-none" style={{ position: 'absolute', top: inset.top + 8, left: inset.left + 226, right: inset.right + 64 }}>
           <View style={s.lesson}>
             <T bold size={16} style={{ flex: 1 }}>{DIVE_LESSONS[lesson].text}</T>
             {DIVE_LESSONS[lesson].ok ? <Button kind="main" size={14} title={DIVE_LESSONS[lesson].ok!} onPress={() => setLesson(lesson + 1)} />
@@ -371,19 +373,19 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
 const glass = '#0A1218C4', edge = '#4A5D66';
 const s = StyleSheet.create({
   half: { position: 'absolute', top: 0, bottom: 0, width: '50%' },
-  corner: { position: 'absolute', width: 290, gap: 6 },
-  panel: { width: 236, backgroundColor: glass, borderRadius: 4, borderWidth: 1, borderColor: edge, paddingHorizontal: 10, paddingVertical: 7, gap: 5 },
-  barRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  bar: { flex: 1, height: 12, borderRadius: 1, borderWidth: 1, borderColor: '#6E7B80', backgroundColor: '#04080B', overflow: 'hidden' },
+  corner: { position: 'absolute', width: 210, gap: 4 },
+  panel: { width: 138, backgroundColor: glass, borderRadius: 4, borderWidth: 1, borderColor: edge, paddingHorizontal: 6, paddingVertical: 3, gap: 1 },
+  barRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  bar: { flex: 1, height: 7, borderRadius: 1, borderWidth: 1, borderColor: '#6E7B80', backgroundColor: '#04080B', overflow: 'hidden' },
   barFill: { height: '100%' },
-  pause: { position: 'absolute', width: 54, height: 54, borderRadius: 4, borderWidth: 1, borderColor: edge, backgroundColor: glass, alignItems: 'center', justifyContent: 'center' },
-  info: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: glass, borderRadius: 4, borderWidth: 1, borderColor: edge, paddingHorizontal: 10, height: 34 },
+  pause: { position: 'absolute', width: 42, height: 42, borderRadius: 4, borderWidth: 1, borderColor: edge, backgroundColor: glass, alignItems: 'center', justifyContent: 'center' },
+  info: { flexDirection: 'row', gap: 4, flexWrap: 'wrap' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: glass, borderRadius: 3, borderWidth: 1, borderColor: edge, paddingHorizontal: 6, height: 22 },
   middle: { position: 'absolute', left: '32%', right: '14%', alignItems: 'center' },
   toast: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#0A1218EE', borderRadius: 4, borderWidth: 1.5, paddingHorizontal: 16, paddingVertical: 8 },
   zone: { textAlign: 'center', letterSpacing: 4, textShadowColor: '#04080B', textShadowRadius: 8, textShadowOffset: { width: 0, height: 1 } },
   bottom: { position: 'absolute', left: '30%', right: '30%', alignItems: 'center' },
-  quest: { alignSelf: 'flex-start', backgroundColor: '#0A1218A0', borderRadius: 3, paddingHorizontal: 9, paddingVertical: 2 },
+  quest: { alignSelf: 'flex-start', backgroundColor: '#0A1218A0', borderRadius: 3, paddingHorizontal: 6, paddingVertical: 1 },
   boss: { position: 'absolute', left: '34%', right: '16%', alignItems: 'center', gap: 3 },
   attack: { position: 'absolute', width: 96, height: 96, borderRadius: 48, borderWidth: 2, borderColor: '#E9A27A', alignItems: 'center', justifyContent: 'center' },
   kit: { position: 'absolute', width: 60, height: 60, marginHorizontal: 18, borderRadius: 30, borderWidth: 1.5, borderColor: '#6E7B80', backgroundColor: glass, alignItems: 'center', justifyContent: 'center' },
