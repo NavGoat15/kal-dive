@@ -30,7 +30,7 @@ export function Quests({ save, setSave }: { save: Save; setSave: (s: Save) => vo
         <T color="#BFC4BA">{q.text}</T>
         <View style={s.goal}><T bold color="#E9C48C" style={{ flex: 1 }}>{q.goal}</T><Coins n={q.coins} size={15} /><T bold size={13} color={C.soft}>+{questXp(q.zone)} XP</T></View>
         {!done && bar(progress(save, q.key), q.need)}
-        {done && <Button kind="main" title="Take the reward" onPress={() => take(claim(save, q))} />}
+        {done && <Button kind="main" title="Take the reward" glow={main ? 'reward' : undefined} onPress={() => take(claim(save, q))} />}
       </Card>
     );
   };

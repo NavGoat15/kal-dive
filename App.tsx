@@ -8,11 +8,12 @@ import { SUIT_SAFE_DEPTH } from './data/gear';
 import type { Dive } from './game/dive';
 import { collectionMark, dayKey, freshDay, pointsLeft, questsReady } from './game/quests';
 import { finishDive, fromStored, NEW_SAVE, toBuy, toEquip, toSell, type Save } from './game/save';
-import { lessonOn, teach } from './game/tutor';
+import { lessonOn, maySkip, teach } from './game/tutor';
 import { Celebrate, momentsOf, Opening, type Moment } from './ui/Celebrate';
 import { DiverPage } from './ui/DiverPage';
 import { DiveScreen, diveRes } from './ui/DiveScreen';
 import { Fps } from './ui/Fps';
+import { Gate, TurnPhone } from './ui/Gate';
 import { Home } from './ui/Home';
 import { Button, C, Glow, Glowing, Icon, Mark, setBigText, Sheet, T, type Page } from './ui/kit';
 import { LookEditor } from './ui/LookEditor';
@@ -32,7 +33,7 @@ const PAGES: Page[] = ['Diver', 'Quests', 'Home', 'Market', 'Map'];
 /** The game, with the speed meter on top when it is switched on in Settings. */
 function Game() {
   const [fps, setFps] = useState(false);
-  return <><Pages onFps={setFps} />{fps && <Fps />}<Opening /></>;
+  return <><Pages onFps={setFps} />{fps && <Fps />}<TurnPhone /><Opening /></>;
 }
 
 function Pages({ onFps }: { onFps: (on: boolean) => void }) {
@@ -45,6 +46,7 @@ function Pages({ onFps }: { onFps: (on: boolean) => void }) {
   const [moments, setMoments] = useState<Moment[]>([]);
   const [loading, setLoading] = useState(false);
   const latest = useRef<Save>(NEW_SAVE);
+  const [place, setPlace] = useState(''); // where in the Market the player is
   const [tip, setTip] = useState(0); // which of the last tips of the tutorial
   const [asking, setAsking] = useState(false); // the checkpoint is deeper than the suit allows
 
@@ -121,12 +123,13 @@ function Pages({ onFps }: { onFps: (on: boolean) => void }) {
   const show: Moment[] = ending ? [...moments, { kind: 'end', n: 0 }] : moments;
   const big = show.length > 0 && mode !== 'dive' && <Celebrate moments={show} onDone={() => { setMoments([]); if (ending) setSave({ ...save, ended: true }); }} />;
   const go = (p: Page) => { setPage(p); setMode('menu'); };
-  const lesson = lessonOn(save, mode === 'results' ? 'Results' : page, tip);
-  const next = () => { if (save.tutor === 'end' && page === 'Home' && tip < 2) return setTip(tip + 1); setTip(0); setSave({ ...save, tutor: save.tutor === 'buy' ? 'end' : 'done' }); };
+  const lesson = lessonOn(save, mode === 'results' ? 'Results' : page, tip, place);
+  const next = () => { if (save.tutor === 'end' && page === 'Home' && tip < 1) return setTip(tip + 1); setTip(0); setSave({ ...save, tutor: save.tutor === 'buy' ? 'end' : 'done' }); };
   const coach = lesson && (
-    <View style={[s.coach, { paddingTop: inset.top + 6, paddingRight: inset.right + 12, paddingLeft: mode === 'results' ? inset.left + 16 : 16 }]}>
+    <View id="coach" style={[s.coach, { paddingTop: inset.top + 6, paddingLeft: inset.left + 16, paddingRight: mode === 'results' ? inset.right + 12 : 12 }]}>
+      {!big && !loading && <Gate />}
       <T bold size={16} style={{ flex: 1 }}>{lesson.text}</T>
-      {lesson.ok ? <Button kind="main" title={lesson.ok} size={14} style={s.coachButton} onPress={next} /> : <Button title="Skip" size={13} style={s.coachButton} onPress={() => setSave({ ...save, tutor: 'done' })} />}
+      {lesson.ok ? <Button kind="main" title={lesson.ok} glow="ok" size={14} style={s.coachButton} onPress={next} /> : maySkip(save) && <Button title="Skip" size={13} style={s.coachButton} onPress={() => setSave({ ...save, tutor: 'done' })} />}
     </View>
   );
 
@@ -152,20 +155,20 @@ function Pages({ onFps }: { onFps: (on: boolean) => void }) {
   }
 
   return (
-    <View style={{ flex: 1, flexDirection: 'row-reverse', backgroundColor: C.page }}>
+    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: C.page }}>
       <Glowing.Provider value={lesson?.glow ?? []}>
       <StatusBar style="light" />
       <View style={{ flex: 1 }}>
       {coach}
-      <Animated.View key={page} entering={FadeIn.duration(220)} style={{ flex: 1, paddingRight: page === 'Home' ? 0 : inset.right, paddingTop: page === 'Home' || lesson ? 0 : inset.top }}>
+      <Animated.View key={page} entering={FadeIn.duration(220)} style={{ flex: 1, paddingLeft: page === 'Home' ? 0 : inset.left, paddingTop: page === 'Home' || lesson ? 0 : inset.top }}>
         {page === 'Home' && <Home save={save} look={look} onEditLook={() => setMode('look')} setSave={setSave} onDive={startDive} onMarket={() => go('Market')} onReset={() => setSave(NEW_SAVE)} />}
-        {page === 'Market' && <Market save={save} look={look} setSave={setSave} />}
+        {page === 'Market' && <Market save={save} look={look} setSave={setSave} onPlace={setPlace} />}
         {page === 'Diver' && <DiverPage save={save} look={look} setSave={setSave} />}
         {page === 'Quests' && <Quests save={save} setSave={setSave} />}
         {page === 'Map' && <MapPage save={save} setSave={setSave} onDive={startDive} />}
       </Animated.View>
       </View>
-      <View style={[s.menu, { width: RAIL + inset.left, paddingLeft: inset.left, paddingTop: inset.top, paddingBottom: inset.bottom }]}>
+      <View style={[s.menu, { width: RAIL + inset.right, paddingRight: inset.right, paddingTop: inset.top, paddingBottom: inset.bottom }]}>
         {PAGES.map((p) => (
           <Pressable key={p} accessibilityRole="tab" accessibilityLabel={marks[p] ? `${p}, something to do` : p} accessibilityState={{ selected: p === page }} onPress={() => { wakeSound(); setPage(p); }} style={s.menuItem}>
             <View style={[s.active, p === page && { backgroundColor: C.ink }]} />
@@ -191,8 +194,8 @@ export default function App() {
 const s = StyleSheet.create({
   coach: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingBottom: 6, backgroundColor: '#3A2A16', borderBottomWidth: 1, borderBottomColor: '#C9822F' },
   coachButton: { minHeight: 38, paddingVertical: 4 },
-  menu: { backgroundColor: '#0C161C', borderRightWidth: 1, borderRightColor: C.line },
+  menu: { backgroundColor: '#0C161C', borderLeftWidth: 1, borderLeftColor: C.line },
   menuItem: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 1 },
-  active: { position: 'absolute', left: 0, top: 8, bottom: 8, width: 3 },
+  active: { position: 'absolute', right: 0, top: 8, bottom: 8, width: 3 },
   menuIcon: { width: 40, height: 28, alignItems: 'center', justifyContent: 'center' },
 });

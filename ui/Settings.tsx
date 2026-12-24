@@ -6,7 +6,7 @@ import { Button, C, HALF, Sheet, T } from './kit';
 type Choice = 'sound' | 'music' | 'vibration' | 'lefty' | 'bigText' | 'showFps';
 const ROWS: [Choice, string][] = [['sound', 'Sounds'], ['music', 'Music'], ['vibration', 'Vibration'], ['lefty', 'Joystick on the right'], ['bigText', 'Bigger text'], ['showFps', 'Show FPS']];
 const HELP: [string, string][] = [
-  ['Swim', 'Drag the joystick. In Settings you can swap it with the attack button.'],
+  ['Swim', 'Drag the joystick. In Settings you can swap it with the attack button. Hold the phone sideways with its rotation lock off, and the clock is gone too.'],
   ['Air', 'It runs out under water. At the surface it fills up again. With no air left you lose health.'],
   ['Loot', 'Swim into glowing things. Your bag only holds so much. Sell it all in the Market.'],
   ['Going home', 'End the dive at the surface or at a lamp you have lit. If your health runs out you are rescued, but lose half of the bag.'],

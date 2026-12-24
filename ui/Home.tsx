@@ -43,14 +43,14 @@ export function Home({ save, look, onEditLook, setSave, onDive, onMarket, onRese
           <HomeScene w={size.w} h={size.h} top={inset.top} gear={save.gear} look={look} won={save.trophies.length} />
         </View>
       )}
-      <Pressable accessibilityRole="button" accessibilityLabel="Edit your diver" hitSlop={8} onPress={onEditLook} style={[s.avatar, { top: inset.top + 10 }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Edit your diver" hitSlop={8} onPress={onEditLook} style={[s.avatar, { top: inset.top + 10, left: inset.left + 14 }]}>
         <Avatar look={look} size={50} />
       </Pressable>
-      <NextSuit save={save} top={inset.top + 10} onPress={onMarket} />
-      <Pressable accessibilityRole="button" accessibilityLabel="Settings" hitSlop={10} onPress={() => setOpen('settings')} style={[s.settings, { top: inset.top + 12, right: inset.right + 14 }]}>
+      <NextSuit save={save} top={inset.top + 10} left={inset.left + 78} onPress={onMarket} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Settings" hitSlop={10} onPress={() => setOpen('settings')} style={[s.settings, { top: inset.top + 12, right: 14 }]}>
         <Icon name="gear" size={26} />
       </Pressable>
-      <View style={[s.bottom, { right: inset.right + 18, bottom: inset.bottom + 6 }]}>
+      <View style={[s.bottom, { right: 18, bottom: inset.bottom + 6 }]}>
         <Pressable accessibilityRole="button" onPress={onDive} style={({ pressed }) => [s.dive, { opacity: pressed ? 0.75 : 1 }]}>
           <T bold size={36} color="#FFF6EA" style={{ letterSpacing: 12, marginRight: -12 }}>DIVE</T>
           <Glow name="dive" />
@@ -77,7 +77,7 @@ export function Home({ save, look, onEditLook, setSave, onDive, onMarket, onRese
 }
 
 /** How close the next suit is. The suit is what opens deeper water and better gear. */
-function NextSuit({ save, top, onPress }: { save: Save; top: number; onPress: () => void }) {
+function NextSuit({ save, top, left, onPress }: { save: Save; top: number; left: number; onPress: () => void }) {
   const next = nextSuit(save);
   if (!next) return null;
   const { piece, price, boss, ready } = next;
@@ -86,7 +86,7 @@ function NextSuit({ save, top, onPress }: { save: Save; top: number; onPress: ()
       : `Beat the ${BOSS[boss!].name.replace('The ', '')}`;
   const title = `Next suit: ${SUIT_SAFE_DEPTH[piece.level]} m`;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${title}. ${itemOf(piece).name}. ${todo}`} onPress={onPress} style={[s.next, { top }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${title}. ${itemOf(piece).name}. ${todo}`} onPress={onPress} style={[s.next, { top, left }]}>
       <T bold size={14} lines={1}>{title}</T>
       <Meter part={Math.min(1, save.coins / price) * (boss === undefined ? 1 : 0.8)} color={ready ? C.good : C.gold} />
       <T bold size={12.5} lines={1} color={ready ? C.good : '#BFC4BA'}>{todo}</T>
@@ -125,9 +125,9 @@ const HomeScene = memo(function HomeScene({ w, h, top, gear, look, won }: { w: n
       putAt(ctx, scene.near, -WAVE + ((t * 16) % WAVE), sea + 22 + Math.sin(t * 0.9 + 1) * 5);
       put(ctx, { ...scene.deck, y: feet - 4 });
       putAt(ctx, scene.lamps, 0, feet);
-      putAt(ctx, scene.shadow, w / 2 + 4, feet + 3, scale * 0.9);
+      putAt(ctx, scene.shadow, w * 0.53 + 4, feet + 3, scale * 0.9);
       ctx.save();
-      ctx.translate(w / 2 - 8 * scale, feet + 2 - SOLE * scale);
+      ctx.translate(w * 0.53 - 8 * scale, feet + 2 - SOLE * scale);
       ctx.scale(scale, scale);
       drawDiver(ctx, diver, standPose(t));
       ctx.restore();
@@ -140,9 +140,9 @@ const HomeScene = memo(function HomeScene({ w, h, top, gear, look, won }: { w: n
 });
 
 const s = StyleSheet.create({
-  avatar: { position: 'absolute', left: 14, borderRadius: 4, borderWidth: 1, borderColor: '#6E7B80' },
+  avatar: { position: 'absolute', borderRadius: 4, borderWidth: 1, borderColor: '#6E7B80' },
   settings: { position: 'absolute', width: 46, height: 46, borderRadius: 4, borderWidth: 1, borderColor: '#4A5D66', backgroundColor: '#0A1218B0', alignItems: 'center', justifyContent: 'center' },
-  next: { position: 'absolute', left: 78, width: '27%', minWidth: 160, minHeight: 52, justifyContent: 'center', gap: 2, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 4, borderWidth: 1, borderColor: '#4A5D66', backgroundColor: '#0A1218B0' },
+  next: { position: 'absolute', width: '27%', minWidth: 160, minHeight: 52, justifyContent: 'center', gap: 2, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 4, borderWidth: 1, borderColor: '#4A5D66', backgroundColor: '#0A1218B0' },
   bottom: { position: 'absolute', width: '31%', alignItems: 'center', gap: 4 },
   dive: { width: '100%', height: 76, borderRadius: 4, borderWidth: 1, borderColor: '#D98A5E', backgroundColor: C.main, alignItems: 'center', justifyContent: 'center' },
   from: { flexDirection: 'row', alignItems: 'center', gap: 4 },

@@ -3,7 +3,8 @@ import test from 'node:test';
 import { itemOf } from '../data/gear.ts';
 import { makeDive, step } from '../game/dive.ts';
 import { buy, finishDive, fromStored, NEW_SAVE, nextBuy, sellAll } from '../game/save.ts';
-import { DIVE_LESSONS, lessonOn, protect, teach } from '../game/tutor.ts';
+import { claim, storyNow } from '../game/quests.ts';
+import { DIVE_LESSONS, lessonOn, maySkip, protect, teach } from '../game/tutor.ts';
 import { seeded } from './seeded.ts';
 
 test('the guided dive can always be finished: air waits, health stays, and it ends with loot', () => {
@@ -36,9 +37,13 @@ test('after the dive the tutorial leads through selling, buying and Home, and al
   assert.equal(sold.tutor, 'buy');
   assert.equal(sold.coins, itemOf(first).price);
   const bought = teach(sold, buy(sold, first));
-  assert.equal(bought.tutor, 'end');
-  assert.equal(lessonOn(bought, 'Home', 9)!.ok, 'Done');
-  assert.equal(lessonOn({ ...bought, tutor: 'done' }, 'Home', 0), null);
+  assert.equal(bought.tutor, 'quest'); // the first dive finished the first quest
+  const paid = teach(bought, claim(bought, storyNow(bought)!));
+  assert.equal(paid.tutor, 'end');
+  assert.equal(lessonOn(paid, 'Home', 9)!.ok, 'Done');
+  for (const s of [NEW_SAVE, home, sold, bought, paid]) assert.equal(maySkip(s), false);
+  for (const s of [NEW_SAVE, home, sold, bought, paid]) for (const page of ['Diver', 'Quests', 'Home', 'Market', 'Map', 'Results']) assert.ok(lessonOn(s, page, 0)!.glow.length > 0, 'there is always something to press');
+  assert.equal(lessonOn({ ...paid, tutor: 'done' }, 'Home', 0), null);
 });
 
 test('playing the tutorial again gives no big gift, and never blocks a player without coins', () => {

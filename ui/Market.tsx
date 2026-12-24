@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { itemOf, RARITY, type GearPiece, type Slot } from '../data/gear';
 import type { Look } from '../data/looks';
@@ -9,9 +9,11 @@ import { Button, C, Card, Coins, FULL, GearIcon, HALF, ItemIcon, Sheet, SupplyIc
 import { sfx, wakeSound } from './sound';
 import { Box, Shop } from './Shop';
 
-export function Market({ save, look, setSave }: { save: Save; look: Look; setSave: (s: Save) => void }) {
+export function Market({ save, look, setSave, onPlace }: { save: Save; look: Look; onPlace: (place: string) => void; setSave: (s: Save) => void }) {
   const [tab, setTab] = useState<'Sell' | 'Shop' | 'Supplies'>(Object.keys(save.stash).length > 0 ? 'Sell' : 'Shop');
   const [box, setBox] = useState<{ slot: Slot; first?: GearPiece } | null>(null);
+  const place = box ? 'Box' : tab;
+  useEffect(() => { onPlace(place); return () => onPlace(''); }, [place, onPlace]);
   const [offer, setOffer] = useState<string | null>(null);
   const cash = (next: Save) => { if (next !== save) { wakeSound(); sfx('coin'); setSave(next); } };
   if (box) return <Box {...box} save={save} look={look} setSave={setSave} onClose={() => setBox(null)} />;

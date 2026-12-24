@@ -199,8 +199,31 @@ export const toBuyIn = (s: Save, slot: Slot) => {
 };
 // What helps a diver most comes first
 const ADVICE: Slot[] = ['bag', 'breathing', 'fins', 'weapon', 'light', 'mask', 'gloves', 'buoyancy', 'computer'];
-/** The one thing the shop suggests: the most useful slot of the lowest level, and the next suit when all the rest is up to date. */
+// Without these, deeper water is no fun, so they come before a new suit
+const NEEDED: Slot[] = ['bag', 'breathing', 'fins', 'weapon', 'light'];
+/** The best thing the coins can pay for right now. */
+function bestBuy(s: Save): GearPiece | undefined {
+  const best = ownedGear(s), suit = { slot: 'suit' as const, level: best.suit + 1 };
+  if (canBuy(s, suit) && NEEDED.every((k) => best[k] >= best.suit)) return suit;
+  // In each slot straight to the best level the coins allow, so nothing is paid for twice
+  const picks = ADVICE.flatMap((slot) => {
+    for (let level = best.suit; level > best[slot]; level--) if (canBuy(s, { slot, level })) return [{ slot, level }];
+    return [];
+  });
+  const boss = needsTrophy(s, suit) !== undefined; // one is in the way: a weapon counts a level more
+  const rank = (p: GearPiece) => best[p.slot] - (boss && p.slot === 'weapon' ? 1 : 0);
+  return picks.sort((a, b) => rank(a) - rank(b))[0] ?? (canBuy(s, suit) ? suit : undefined);
+}
+/** What to buy with the coins there are, in order. All of it together can be paid. */
+export function shoppingList(s: Save, most = 3): GearPiece[] {
+  const out: GearPiece[] = [];
+  for (let p = bestBuy(s); p && out.length < most; p = bestBuy(s)) { out.push(p); s = buy(s, p); }
+  return out;
+}
+/** The one thing the shop suggests: what the coins can pay for, or else what to save for. */
 export function nextBuy(s: Save): GearPiece | undefined {
+  const now = bestBuy(s);
+  if (now) return now;
   const best = ownedGear(s);
   const list = ADVICE.map((slot) => ({ slot, level: best[slot] + 1 })).filter((p) => !isLocked(s, p)).sort((a, b) => a.level - b.level);
   const suit = { slot: 'suit' as const, level: best.suit + 1 };

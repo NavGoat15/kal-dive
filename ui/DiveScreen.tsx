@@ -14,7 +14,7 @@ import { darkAt, ZONES } from '../data/zones';
 import { CAVES, depthOf, makeDive, rescue, step, useKit as spendKit, wayHome, type Dive, type DiveEvent } from '../game/dive';
 import { perksOf, storyNow } from '../game/quests';
 import { ownedGear, type Save } from '../game/save';
-import { DIVE_LESSONS, mayGoHome, protect } from '../game/tutor';
+import { DIVE_LESSONS, mayGoHome, maySkip, protect } from '../game/tutor';
 import { Animated2D, Button, C, Coins, GearIcon, Glow, Glowing, Icon, Sheet, sharpness, SupplyIcon, T } from './kit';
 import { fingerAt, useScreen } from './screen';
 import { Settings } from './Settings';
@@ -347,7 +347,7 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
           <View style={s.lesson}>
             <T bold size={16} style={{ flex: 1 }}>{DIVE_LESSONS[lesson].text}</T>
             {DIVE_LESSONS[lesson].ok ? <Button kind="main" size={14} title={DIVE_LESSONS[lesson].ok!} onPress={() => setLesson(lesson + 1)} />
-              : <Button size={12} title="Skip" onPress={() => setSave({ ...save, tutor: 'done' })} />}
+              : maySkip(save) && <Button size={12} title="Skip" onPress={() => setSave({ ...save, tutor: 'done' })} />}
           </View>
         </View>
       )}

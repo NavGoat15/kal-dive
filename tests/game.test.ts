@@ -5,7 +5,7 @@ import { itemOf, JOB, SLOTS, STATS, statsOf, type GearPiece, type Item, type Sta
 import { ZONE_INCOME } from '../data/tuning.ts';
 import { depthAt, yAtDepth, CHECKPOINTS, wallLeft, wallRight, ZONE_Y, ZONES } from '../data/zones.ts';
 import { bagValue, BUILT_BOTTOM, DIVER_R, ledgeGap, makeDive, rescue, rollGear, ROPE_X, step, type Dive } from '../game/dive.ts';
-import { buy, canBuy, equip, isLocked, nextBuy, nextSuit, ownedGear, owns, seen, toBuy, toEquip, toSell, finishDive, fromStored, NEW_SAVE, sellAll, sellOne, sellSpare, type Save } from '../game/save.ts';
+import { buy, canBuy, equip, isLocked, nextBuy, nextSuit, ownedGear, owns, seen, shoppingList, toBuy, toEquip, toSell, finishDive, fromStored, NEW_SAVE, sellAll, sellOne, sellSpare, type Save } from '../game/save.ts';
 import { seeded } from './seeded.ts';
 
 const dive = (s: Save, seed = 1, start = 0) => makeDive(s.gear, start, s.checkpoints, s.found, seeded(seed));
@@ -127,12 +127,21 @@ test('every box does one job, and neither item of a level beats the other', () =
   }
 });
 
-test('the shop always suggests one useful thing', () => {
-  let s: Save = { ...NEW_SAVE, coins: 1e6 };
-  assert.equal(nextBuy(NEW_SAVE)!.slot, 'bag');
-  for (let i = 0; i < 9; i++) s = buy(s, nextBuy(s)!);
-  assert.ok(SLOTS.every((x) => s.gear[x] === 1));
-  assert.deepEqual(nextBuy(s), { slot: 'suit', level: 2 });
+test('the shop suggests what the coins can pay for', () => {
+  const all = (n: number) => Object.fromEntries(SLOTS.map((x) => [x, n])) as unknown as Save['gear'];
+  assert.equal(nextBuy(NEW_SAVE)!.slot, 'bag'); // no coins: what to save for
+  assert.deepEqual(shoppingList(NEW_SAVE), []);
+  // Whatever the coins, everything on the list can be bought in that order
+  for (let suit = 1; suit <= 6; suit++) for (let coins = 5; coins < 60000; coins = Math.ceil(coins * 1.7)) for (const n of [0, suit - 1, suit]) {
+    let s: Save = { ...NEW_SAVE, coins, gear: { ...all(n), suit }, trophies: suit % 2 ? [2, 3, 4] : [] };
+    for (const p of shoppingList(s)) { assert.ok(canBuy(s, p)); s = buy(s, p); }
+  }
+  // Straight to the best level the coins allow, not one step at a time
+  assert.deepEqual(nextBuy({ ...NEW_SAVE, coins: 800, gear: { ...all(1), suit: 4 }, trophies: [3] }), { slot: 'bag', level: 4 });
+  // The deeper suit as soon as the important gear is up to date, before gloves and the like
+  assert.deepEqual(nextBuy({ ...NEW_SAVE, coins: 600, gear: { ...all(2), gloves: 0 } }), { slot: 'suit', level: 3 });
+  // A boss is in the way of the next suit: a stronger weapon comes first
+  assert.equal(nextBuy({ ...NEW_SAVE, coins: 5000, gear: { ...all(2), suit: 3 } })!.slot, 'weapon');
 });
 
 test('saves from before the dive shop keep every coin and piece', () => {

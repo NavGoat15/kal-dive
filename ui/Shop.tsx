@@ -12,31 +12,43 @@ import type { Look } from '../data/looks';
 import { BOSS } from '../data/foes';
 import { ZONES } from '../data/zones';
 import { dayKey } from '../game/quests';
-import { buy, buyDeal, dealOf, dealPrice, needsTrophy, canBuy, equip, isLocked, nextBuy, ownedGear, owns, type Save } from '../game/save';
-import { Animated2D, Button, C, Coins, Crate, GearIcon, Glow, HALF, Icon, Mark, Purse, sharpness, T, useDiver } from './kit';
+import { buy, buyDeal, dealOf, dealPrice, needsTrophy, canBuy, equip, isLocked, nextBuy, ownedGear, owns, shoppingList, type Save } from '../game/save';
+import { Animated2D, Button, C, Coins, Crate, FULL, GearIcon, Glow, HALF, Icon, Mark, Purse, sharpness, T, useDiver } from './kit';
 import { usePageWidth, useScreen } from './screen';
 import { thud, wakeSound } from './sound';
 
 const OPEN_MS = 330;
 
-/** The shop's advice: one good thing to buy next, so nobody has to compare ten boxes. */
+/** The shop's advice: what to buy with the coins you have, in order, or what to save for. */
 function Advice({ save, onOpen }: { save: Save; onOpen: (slot: Slot, item?: GearPiece) => void }) {
-  const p = nextBuy(save);
-  if (!p) return null;
-  const it = itemOf(p), short = it.price - save.coins, { stat } = JOB[p.slot];
-  const trophy = needsTrophy(save, p);
-  const now = statsOf(save.gear)[stat], then = statsOf(wear(save.gear, p))[stat];
+  const list = shoppingList(save, save.tutor === 'buy' ? 1 : 3), goal = nextBuy(save);
+  if (!goal) return null;
+  const steps: { p: GearPiece; at: Save }[] = [];
+  for (let at = save, i = 0; i < list.length; at = buy(at, list[i++])) steps.push({ p: list[i], at });
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Buy next: ${it.name}`} onPress={() => onOpen(p.slot, p)} style={({ pressed }) => [s.advice, { borderColor: short > 0 ? C.line : C.main, opacity: pressed ? 0.8 : 1 }]}>
-      <View style={s.advicePicture}><GearIcon {...p} size={72} /></View>
-      <View style={{ flex: 1, gap: 1 }}>
-        <T bold caps size={12} color={short > 0 ? C.soft : '#E08A58'}>Buy next</T>
-        <T bold size={18} lines={1}>{it.name}</T>
-        <T size={14} color={C.good} bold>{JOB[p.slot].does}{stat === 'info' ? '' : p.slot === 'suit' ? `: ${SUIT_SAFE_DEPTH[p.level - 1]} m → ${SUIT_SAFE_DEPTH[p.level]} m` : `: ${statText(stat, now)} → ${statText(stat, then)}`}</T>
-        {trophy !== undefined ? <T bold size={13.5} color="#E08A58">First beat the {BOSS[trophy].name.replace('The ', '')}</T> : p.slot === 'suit' && <T size={13} color={C.soft}>And {statText(stat, then)} health</T>}
+    <>
+      <T bold caps size={14} color={C.soft} style={FULL}>{list.length > 1 ? `Your ${save.coins.toLocaleString('en-US')} coins are enough for all of these` : list.length ? `Best buy for your ${save.coins.toLocaleString('en-US')} coins` : goal && needsTrophy(save, goal) !== undefined ? 'Your next goal' : 'Not enough coins yet. Save for this'}</T>
+      {(steps.length ? steps : [{ p: goal, at: save }]).map(({ p, at }, i) => <Pick key={p.slot} p={p} at={at} first={i === 0} onPress={() => onOpen(p.slot, p)} />)}
+    </>
+  );
+}
+
+/** One suggestion. `at` is the save as it will be when the suggestions before it are bought. */
+function Pick({ p, at, first, onPress }: { p: GearPiece; at: Save; first: boolean; onPress: () => void }) {
+  const it = itemOf(p), short = it.price - at.coins, { stat, does } = JOB[p.slot];
+  const boss = needsTrophy(at, { slot: 'suit', level: ownedGear(at).suit + 1 });
+  const now = statsOf(at.gear)[stat], then = statsOf(wear(at.gear, p))[stat];
+  const why = p.slot === 'weapon' && boss !== undefined ? `For beating the ${BOSS[boss].name.replace('The ', '')}` : p.slot === 'suit' ? (needsTrophy(at, p) !== undefined ? `First beat the ${BOSS[needsTrophy(at, p)!].name.replace('The ', '')}` : 'Opens deeper water and new gear') : '';
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${short > 0 ? 'Save for' : 'Buy next'}: ${it.name}`} onPress={onPress} style={({ pressed }) => [s.advice, { minWidth: 200, borderColor: first && short <= 0 ? C.main : C.line, opacity: pressed ? 0.8 : 1 }]}>
+      <View style={[s.advicePicture, { width: 60, height: 60 }]}><GearIcon {...p} size={54} /></View>
+      <View style={{ flex: 1 }}>
+        <T bold size={16} lines={1}>{it.name}</T>
+        <T size={13.5} color={C.good} bold>{does}{stat === 'info' ? '' : p.slot === 'suit' ? `: ${SUIT_SAFE_DEPTH[p.level - 1]} m → ${SUIT_SAFE_DEPTH[p.level]} m` : `: ${statText(stat, now)} → ${statText(stat, then)}`}</T>
+        {why !== '' && <T bold size={12.5} color="#E08A58">{why}</T>}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Coins n={it.price} size={16} color={short > 0 ? C.bad : C.ink} />{short > 0 && <T size={12.5} color={C.soft}>{short.toLocaleString('en-US')} more</T>}</View>
       </View>
-      <View style={{ alignItems: 'flex-end' }}><Coins n={it.price} size={18} color={short > 0 ? C.bad : C.ink} />{short > 0 && <T size={12.5} color={C.soft}>{short.toLocaleString('en-US')} more</T>}</View>
-      <Glow name="advice" />
+      {first && <Glow name="advice" />}
     </Pressable>
   );
 }
@@ -62,6 +74,7 @@ export function Shop({ save, setSave, onOpen }: { save: Save; setSave: (s: Save)
   const [opening, setOpening] = useState<Slot | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
+  const picks = shoppingList(save);
   const open = (slot: Slot) => {
     if (opening) return;
     setOpening(slot);
@@ -71,7 +84,7 @@ export function Shop({ save, setSave, onOpen }: { save: Save; setSave: (s: Save)
     <ScrollView contentContainerStyle={s.wall}>
       <Advice save={save} onOpen={onOpen} />
       <Deal save={save} setSave={setSave} />
-      {SLOTS.map((slot) => <CrateTile key={slot} slot={slot} size={size} level={ownedGear(save)[slot]} open={opening === slot} mark={nextBuy(save)?.slot === slot && canBuy(save, nextBuy(save)!)} onPress={() => open(slot)} />)}
+      {SLOTS.map((slot) => <CrateTile key={slot} slot={slot} size={size} level={ownedGear(save)[slot]} open={opening === slot} mark={picks.some((p) => p.slot === slot)} onPress={() => open(slot)} />)}
     </ScrollView>
   );
 }

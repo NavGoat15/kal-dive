@@ -4,26 +4,24 @@ import { useSyncExternalStore } from 'react';
 
 const upright = matchMedia('(orientation: portrait)');
 
-interface Screen { width: number; height: number; inset: { top: number; right: number; bottom: number; left: number } }
+interface Screen { upright: boolean; width: number; height: number; inset: { top: number; right: number; bottom: number; left: number } }
 function read(): Screen {
   const css = getComputedStyle(document.documentElement), px = (k: string) => parseFloat(css.getPropertyValue(k)) || 0;
-  return { width: document.body.clientWidth, height: document.body.clientHeight, inset: { top: px('--top'), right: px('--right'), bottom: px('--bottom'), left: px('--left') } };
+  return { upright: upright.matches, width: document.body.clientWidth, height: document.body.clientHeight, inset: { top: px('--top'), right: px('--right'), bottom: px('--bottom'), left: px('--left') } };
 }
 let now = read();
-function watch(changed: () => void) {
-  const look = () => { const next = read(); if (JSON.stringify(next) !== JSON.stringify(now)) { now = next; changed(); } };
-  const size = new ResizeObserver(look);
-  size.observe(document.body);
-  upright.addEventListener('change', look);
-  addEventListener('resize', look);
-  return () => { size.disconnect(); upright.removeEventListener('change', look); removeEventListener('resize', look); };
-}
+const users = new Set<() => void>(); // everything on screen must hear about a turn, not only the first one that looks
+const look = () => { const next = read(); if (JSON.stringify(next) !== JSON.stringify(now)) { now = next; for (const changed of users) changed(); } };
+new ResizeObserver(look).observe(document.body);
+upright.addEventListener('change', look);
+addEventListener('resize', look);
+const watch = (changed: () => void) => { users.add(changed); return () => { users.delete(changed); }; };
 export const useScreen = () => useSyncExternalStore(watch, () => now);
 
 /** Where a finger is, counted in the game's own directions. */
 export const fingerAt = (e: { clientX: number; clientY: number }) => (upright.matches ? { x: e.clientY, y: innerWidth - e.clientX } : { x: e.clientX, y: e.clientY });
 
-export const RAIL = 74; // the menu at the left side
+export const RAIL = 74; // the menu at the right side
 /** Room for a page beside the menu, without its side margins. */
 export const usePageWidth = () => { const { width, inset } = useScreen(); return width - RAIL - inset.left - inset.right - 32; };
 
