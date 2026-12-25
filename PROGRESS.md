@@ -4,7 +4,7 @@ Phone game that runs as a website: https://navgoat15.github.io/kal-dive/ (user's
 The user is new to coding: explain in plain words, and finish work without checking in (their request on 2026-12-23).
 
 ## Done
-- **Stage 1, playable core:** zone 1, joystick, air, health, loot, chests, coins, bag, surfacing, rescue (lose half the bag), results, saving, 10 m checkpoint, Home, Market (sell + shop), Diver page, vibration and reset in Settings.
+- **Stage 1, playable core:** zone 1, joystick, air, health, loot, chests, coins, bag, surfacing, rescue (lose the whole bag since 2026-12-25), results, saving, 10 m checkpoint, Home, Market (sell + shop), Diver page, vibration and reset in Settings.
 
 - **Added on request after stage 1:** menu order Diver, Quests, Home, Market, Map; red "!" on a menu item when there is something to do; diver creator on first start and from the face circle on Home (`data/looks.ts`, `art/face.ts`, `ui/LookEditor.tsx`); blue chests with gear to wear (`GEAR_CHEST_*` in `data/tuning.ts`).
 
@@ -70,6 +70,12 @@ Safe point before it: git tag `backup-before-oceans`. This section replaces olde
 - **The Hunter** (`game/hunter.ts`): deep water only. Warns first, cannot be hurt, loses a diver who stops beside a rock or enters a cave, always leaves, and one visit never kills a healthy diver.
 - **Map page:** ocean tabs, one row per zone, everything about the picked zone on the right with its Dive button.
 - Colors used by `glow()` must be in the `lights` list in `art/ocean.ts`; a missing one stops the drawing.
+
+## Rescue and lost divers (user asked on 2026-12-25)
+Safe point before it: git tag `backup-before-lost-divers`.
+- **A rescue costs all loot** in the bag (also "Give up the dive"). Coins, gear from chests, map pieces and lamps are kept. The one rare thing of a submarine waits there again if it sank.
+- **Lost divers:** 1 dive in 50, after 5 dives (`LOST_` numbers in `data/tuning.ts`). Orange arrow and blinking light, stay beside them 1.5 s, they follow in your track and air runs 1.25 times as fast. Bringing them home pays 10 average dives of that zone; a rescue pays nothing.
+- The user does not want cards or bonuses to pick during a dive.
 
 ## Not checked
 - The four oceans, the Hunter and the treasure maps were only played by test programs, not by a person or on a real iPhone.

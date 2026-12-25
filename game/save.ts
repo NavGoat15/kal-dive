@@ -4,7 +4,7 @@ import { LOOT_BY_ID } from '../data/loot.ts';
 import type { Look } from '../data/looks.ts';
 import type { Skill } from '../data/quests.ts';
 import { REEL_PRICE, supplyPrice, type Supply } from '../data/supplies.ts';
-import { MAP_PIECES } from '../data/tuning.ts';
+import { LOST_PAY, MAP_PIECES, ZONE_INCOME } from '../data/tuning.ts';
 import { isFirst, OCEANS, ZONES } from '../data/zones.ts';
 import { bagValue, type Dive } from './dive.ts';
 import type { Tutor } from './tutor.ts';
@@ -112,6 +112,9 @@ export const listPrice = (id: string, percent: number) => Math.round((LOOT_BY_ID
 /** On a storm day everything that comes home is paid once more, right away. */
 export const stormPay = (d: Dive) => (d.storm ? bagValue(d.bag) : 0);
 
+/** Bringing a lost diver home alive. Nothing when you were rescued yourself. */
+export const lostPay = (d: Dive) => (d.guest && d.over === 'home' ? ZONE_INCOME[d.guest.zone] * LOST_PAY : 0);
+
 /** Four pieces make a map: an X somewhere in the deepest water the diver can visit in this ocean. */
 function readMap(s: Save, pieces: number, ocean: number, rng: () => number): Pick<Save, 'pieces' | 'spot'> {
   if (s.spot || pieces < MAP_PIECES) return { pieces, spot: s.spot };
@@ -126,6 +129,7 @@ export function finishDive(s: Save, d: Dive, rng: () => number = Math.random): S
   for (const id of d.bag) stash[id] = (stash[id] ?? 0) + 1;
   const did: Record<string, number> = { ...d.tally, meters: Math.round(d.maxDepth), loot: d.bag.length };
   if (d.over === 'home') did.home = 1;
+  if (lostPay(d)) did.saved = 1;
   if (d.over === 'home' && !d.tally.hurt && d.hp >= d.maxHp && d.maxDepth > 5) did.clean = 1;
   for (const id of d.bag) did[`loot:${id}`] = (did[`loot:${id}`] ?? 0) + 1;
   const sold = s.listings.map((l) => rng() < saleChance(l.percent));
@@ -136,10 +140,10 @@ export function finishDive(s: Save, d: Dive, rng: () => number = Math.random): S
   const seas = s.seas.map((sea, i) => (i === d.ocean ? { ...sea, deepest: Math.max(sea.deepest, d.maxDepth), checkpoints: [...d.unlocked].sort((a, b) => a - b) } : sea));
   const map = d.dug ? { pieces: 0, spot: null } : readMap(s, s.pieces + d.pieces, d.ocean, rng);
   return {
-    ...earn(s, d.coins + stormPay(d) + news.reduce((a, n) => a + n.coins, 0)), ...map, seas, stash, spares: [...s.spares, ...d.gearFound.map((g) => ({ ...g, fresh: true }))],
+    ...earn(s, d.coins + stormPay(d) + lostPay(d) + news.reduce((a, n) => a + n.coins, 0)), ...map, seas, stash, spares: [...s.spares, ...d.gearFound.map((g) => ({ ...g, fresh: true }))],
     found: [...d.found], dives: s.dives + 1, listings: s.listings.filter((_, i) => !sold[i]), news, tally, supplies,
     kit: d.kit && !supplies[d.kit] ? null : s.kit, trophies: [...new Set([...s.trophies, ...d.trophies])], xp: s.xp + diveXp(s, d),
-    deepest: Math.max(s.deepest, d.maxDepth), bestDive: Math.max(s.bestDive, bagValue(d.bag) + d.coins + stormPay(d)),
+    deepest: Math.max(s.deepest, d.maxDepth), bestDive: Math.max(s.bestDive, bagValue(d.bag) + d.coins + stormPay(d) + lostPay(d)),
   };
 }
 

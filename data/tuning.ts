@@ -22,6 +22,12 @@ export const ZONE_INCOME = [40, 110, 300, 800, 2000, 4000, 6500, 9000, 12500, 19
 // Storm days: about one day in four the water is darker and creatures hit harder, but all loot is paid twice.
 export const STORM_DAMAGE = 1.25, STORM_DARK = 0.2, STORM_FOES = 1.3;
 
+// Lost divers: very rare, and the best paid thing in the game
+export const LOST_CHANCE = 1 / 50, LOST_AFTER = 5; // for each dive, once the player has made some
+export const LOST_PAY = 10; // average full dives of the zone where the diver was found
+export const LOST_AIR = 1.25; // two divers on one tank
+export const LOST_SECONDS = 1.5; // beside a lost diver before they follow you
+
 // Treasure maps
 export const MAP_PIECES = 4;
 export const PIECE_CHANCE = 0.6; // chance that a dive has a torn piece, while no map is complete

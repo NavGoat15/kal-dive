@@ -5,7 +5,7 @@ import { CHEST_COINS, COIN_VALUE, LOOT, LOOT_BY_ID, LOOT_RARITY } from '../data/
 import type { Supply } from '../data/supplies.ts';
 import {
   BASE_SPEED, CHEST_SECONDS, CHESTS_PER_ZONE, COIN_GROUPS, DIG_PAY, DIG_SECONDS, DROWN_DAMAGE, ENTER_SECONDS, GEAR_CHEST_CHANCE, HUNTER_CHANCE, HUNTER_STORM, LOOT_LATER, LOOT_PER_ZONE,
-  PIECE_CHANCE, PRESSURE, PRESSURE_DEEP, SNORKEL_REFILL_BONUS, STORM_FOES, SURFACE_REFILL, ZONE_INCOME,
+  PIECE_CHANCE, PRESSURE, PRESSURE_DEEP, SNORKEL_REFILL_BONUS, STORM_FOES, SURFACE_REFILL, ZONE_INCOME, LOST_AIR, LOST_SECONDS,
 } from '../data/tuning.ts';
 import { CENTER, depthAt, halfWidth, isFirst, lamps, OCEANS, safeDepth, sail, seaFloor, wallLeft, wallRight, yAtDepth, ZONE_END, ZONE_Y, zoneAt, ZONES } from '../data/zones.ts';
 import { CAVES, makeCave, type CaveMap } from './cave.ts';
@@ -28,9 +28,12 @@ export interface Chest { x: number; y: number; id: string; blue: boolean; gear?:
 export interface School { x: number; y: number; dir: number; look: number; scare: number }
 export interface Bubble { x: number; y: number; r: number; age: number }
 /** Things you use by staying next to them. */
-export interface Prop { kind: 'cave' | 'exit' | 'pocket' | 'key' | 'switch' | 'drawing' | 'piece' | 'dig'; x: number; y: number; hold: number; used: boolean; zone?: number; sub?: boolean }
+export interface Prop { kind: 'cave' | 'exit' | 'pocket' | 'key' | 'switch' | 'drawing' | 'piece' | 'dig' | 'lost'; x: number; y: number; hold: number; used: boolean; zone?: number; sub?: boolean }
 export interface Hazard { kind: 'spikes' | 'falling' | 'mud' | 'flow' | 'vent'; x: number; y: number; w: number; h: number; t: number; on: boolean; vx: number; vy: number }
 export interface Friend { id: FriendId; x: number; y: number; dir: 1 | -1; hold: number; done: boolean; seed: number }
+
+/** `path` is where you swam, so a guest never swims through a rock. */
+export interface Guest { x: number; y: number; vx: number; vy: number; dir: 1 | -1; zone: number; path: { x: number; y: number }[] }
 
 export type DiveEvent =
   | { type: 'loot'; id: string; first: boolean }
@@ -42,7 +45,7 @@ export type DiveEvent =
   | { type: 'kill'; kind: string } | { type: 'boss'; kind: string } | { type: 'trophy'; zone: number; amount: number }
   | { type: 'cave'; place: number } | { type: 'hunter'; what: 'near' | 'lost' | 'strike' | 'escaped' | 'full' } | { type: 'dug'; amount: number; id: string } | { type: 'outside' } | { type: 'opened'; what: 'rock' | 'lock' | 'switch' }
   | { type: 'prop'; kind: Prop['kind'] } | { type: 'photo'; id: FriendId } | { type: 'supply'; id: Supply }
-  | { type: 'checkpoint'; depth: number }
+  | { type: 'checkpoint'; depth: number } | { type: 'sos' }
   | { type: 'zone'; zone: number };
 
 /** Everything that belongs to the place the diver is in. Going into a cave swaps it for the cave's. */
@@ -54,6 +57,7 @@ export const NO_PERKS: Perks = { hp: 0, air: 0, speed: 0, luck: 0, damage: 0 };
 export interface Dive extends Place {
   ocean: number; storm: boolean;
   hunter: Hunter | null; hunterIn: number; hide: number; // seconds of deep water until it comes; 1 = hidden from it
+  guest: Guest | null; // a lost diver who follows you home
   pieces: number; dug: boolean; // torn map pieces found, and the X was dug up
   gear: GearLevels;
   stats: Stats;
@@ -150,7 +154,7 @@ function makeCurrents(zone: number, away: number, storm: boolean, rng: Rng) {
   return { lanes, guard: flow(wall - side * 330, y, 620, 270, -side * strong * 0.6, 0), side, prize: { x: wall - side * 130, y: y + 66 } };
 }
 
-export interface Options { ocean?: number; storm?: boolean; calm?: boolean; piece?: boolean; spot?: Spot | null; perks?: Perks; kit?: Supply | null; kitLeft?: number; reel?: boolean }
+export interface Options { ocean?: number; storm?: boolean; calm?: boolean; piece?: boolean; lost?: boolean; spot?: Spot | null; perks?: Perks; kit?: Supply | null; kitLeft?: number; reel?: boolean }
 
 export function makeDive(gear: GearLevels, startDepth: number, unlocked: number[], found: string[], rng: Rng = Math.random, owned: GearLevels = gear, more: Options = {}): Dive {
   const ledges: Ledge[] = [], loot: Loot[] = [], coinSpots: Coin[] = [], chests: Chest[] = [], foes: Foe[] = [], props: Prop[] = [], friends: Friend[] = [];
@@ -206,6 +210,7 @@ export function makeDive(gear: GearLevels, startDepth: number, unlocked: number[
     for (let i = 0; i < CHESTS_PER_ZONE + (ocean ? 1 : 0); i++) addChest({ id: rollLoot(zone, rng, 1, false, perks.luck) });
     if (zone === blueZone) addChest({ blue: true, gear: rollGear(owned, zone, rng) });
     if (zone === pieceZone) props.push({ kind: 'piece', ...openSpot(), hold: 0, used: false, zone });
+    if (more.lost && zone === deepest) props.push({ kind: 'lost', ...openSpot(), hold: 0, used: false, zone });
     for (let i = 0; i < (ocean ? LOOT_LATER : LOOT_PER_ZONE);) {
       const floating = rng() < 0.5;
       const p = floating ? openSpot() : onLedge(rocks[Math.floor(rng() * rocks.length)]);
@@ -257,14 +262,14 @@ export function makeDive(gear: GearLevels, startDepth: number, unlocked: number[
   const { hp: maxHp, air: maxAir } = stats;
   const hunted = !more.calm && rng() < (storm ? HUNTER_STORM : HUNTER_CHANCE);
   return {
-    ocean, storm, hunter: null, hunterIn: hunted ? 20 + rng() * 45 : Infinity, hide: 0, pieces: 0, dug: false,
+    ocean, storm, hunter: null, hunterIn: hunted ? 20 + rng() * 45 : Infinity, hide: 0, guest: null, pieces: 0, dug: false,
     gear, stats, luck: perks.luck, chestTime: CHEST_SECONDS, t: 0, x, y, vx: 0, vy: 0, ix: 0, iy: 0, reach: null, swing: null, hurtAt: -9, safeUntil: 0, hp: maxHp, maxHp, air: maxAir, maxAir,
     bag: [], bagMax: stats.bag, coins: 0, maxDepth: startDepth, zone: -1,
     unlocked: [...unlocked], found: new Set(found), newFinds: [], gearFound: [], trophies: [], tally: {},
     ledges, loot, coinSpots, chests, schools, foes, props, hazards, friends, bubbles: [], shots: [],
     boss: null, fire: false, cool: 0, kit: more.kit ?? null, kitLeft: more.kitLeft ?? 0, kitUsed: 0, repel: 0, flare: 0, pressed: 0,
     cave: null, caveDepth: 0, sea: null, moved: -9, key: false, reel: !!more.reel, trail: [],
-    left: false, canGoHome: false, over: null, lost: [], events: [],
+    left: false, canGoHome: false, over: null, lost: [], events: more.lost ? [{ type: 'sos' }] : [],
     hurtTimer: 0, bubbleTimer: 0, fullTimer: 0, startX: x, startY: y,
   };
 }
@@ -326,11 +331,13 @@ function takeItem(d: Dive, id: string): boolean {
   return true;
 }
 
-/** Zero health: half of the bag, picked at random, is lost. */
-export function rescue(d: Dive, rng: Rng = Math.random) {
-  for (let n = Math.floor(d.bag.length / 2); n > 0; n--) {
-    d.lost.push(...d.bag.splice(Math.floor(rng() * d.bag.length), 1));
-  }
+/** Zero health: everything in the bag is lost. Coins, gear and map pieces are kept. */
+export function rescue(d: Dive) {
+  d.lost = d.bag.splice(0);
+  // The one rare thing of a submarine waits there again, instead of being gone for good
+  const again = d.newFinds.filter((id) => LOOT_BY_ID[id].wreck);
+  for (const id of again) d.found.delete(id);
+  d.newFinds = d.newFinds.filter((id) => !again.includes(id));
   d.over = 'rescued';
 }
 
@@ -391,7 +398,7 @@ function tick(d: Dive, ix: number, iy: number, dt: number, rng: Rng) {
   if (atSurface) {
     d.air = Math.min(d.maxAir, d.air + d.maxAir * SURFACE_REFILL * (d.gear.breathing > 0 ? SNORKEL_REFILL_BONUS : 1) * dt);
   } else {
-    d.air = Math.max(0, d.air - dt);
+    d.air = Math.max(0, d.air - dt * (d.guest ? LOST_AIR : 1));
     if (before > d.maxAir * 0.3 && d.air <= d.maxAir * 0.3) d.events.push({ type: 'lowAir' });
     if (before > 0 && d.air === 0) d.events.push({ type: 'noAir' });
     if (d.air === 0) {
@@ -403,7 +410,7 @@ function tick(d: Dive, ix: number, iy: number, dt: number, rng: Rng) {
 
   // A computer of level 3 says when there is just enough air to get home
   if (d.gear.computer > 2 && !atSurface && before > 0) {
-    const home = wayHome(d), need = (Math.hypot(home.x - d.x, home.y - d.y) / speed) * 1.25 + 4;
+    const home = wayHome(d), need = (Math.hypot(home.x - d.x, home.y - d.y) / speed) * 1.25 * (d.guest ? LOST_AIR : 1) + 4;
     if (before >= need && d.air < need) d.events.push({ type: 'turnBack' });
   }
 
@@ -417,6 +424,7 @@ function tick(d: Dive, ix: number, iy: number, dt: number, rng: Rng) {
   moveHunter(d, dt, rng);
   moveHazards(d, dt, rng);
   moveFriends(d, dt);
+  if (d.guest && !d.cave) moveGuest(d, d.guest, dt); // waits outside a cave
   for (const p of d.props) if (useProp(d, p, dt, rng)) return; // the diver is in another place now
   for (let i = d.ledges.length - 1; i >= 0; i--) {
     const l = d.ledges[i];
@@ -501,7 +509,7 @@ function tick(d: Dive, ix: number, iy: number, dt: number, rng: Rng) {
   // The oldest bubble is always first
   while (d.bubbles.length > 0 && (d.bubbles[0].age >= 5 || d.bubbles[0].y <= 0)) d.bubbles.shift();
 
-  if (d.hp <= 0) rescue(d, rng);
+  if (d.hp <= 0) rescue(d);
 }
 
 function useProp(d: Dive, p: Prop, dt: number, rng: Rng): boolean {
@@ -509,7 +517,7 @@ function useProp(d: Dive, p: Prop, dt: number, rng: Rng): boolean {
   const near = Math.hypot(p.x - d.x, p.y - d.y) < DIVER_R + (p.kind === 'cave' || p.kind === 'exit' ? 62 : 48);
   // The way out waits until you have been somewhere, so nobody is thrown out right after coming in
   if (p.kind === 'exit' && d.t - d.moved < 3) return false;
-  const time = p.kind === 'cave' || p.kind === 'exit' ? ENTER_SECONDS : p.kind === 'switch' || p.kind === 'drawing' ? 1.2 : p.kind === 'dig' ? DIG_SECONDS : 0;
+  const time = p.kind === 'cave' || p.kind === 'exit' ? ENTER_SECONDS : p.kind === 'switch' || p.kind === 'drawing' ? 1.2 : p.kind === 'dig' ? DIG_SECONDS : p.kind === 'lost' ? LOST_SECONDS : 0;
   p.hold = near ? p.hold + dt : Math.max(0, p.hold - dt * 2);
   if (!near || p.hold < time) return false;
   if (p.kind === 'cave') { p.hold = 0; enterCave(d, p.zone!, rng, p.sub); return true; }
@@ -520,6 +528,7 @@ function useProp(d: Dive, p: Prop, dt: number, rng: Rng): boolean {
   if (p.kind === 'drawing') { count(d, 'drawing'); count(d, `drawing:${d.cave!.zone}`); }
   d.reach = { x: p.x, y: p.y, t: d.t };
   if (p.kind === 'piece') d.pieces++;
+  if (p.kind === 'lost') d.guest = { x: p.x, y: p.y, vx: 0, vy: 0, dir: 1, zone: p.zone!, path: [{ x: p.x, y: p.y }] };
   if (p.kind === 'dig') { // the find goes into the bag even when it is full
     const id = rollLoot(p.zone!, rng, 3), amount = Math.round(ZONE_INCOME[p.zone!] * DIG_PAY);
     d.dug = true; d.coins += amount; d.bag.push(id);
@@ -555,6 +564,17 @@ function moveHazards(d: Dive, dt: number, rng: Rng) {
       }
     }
   }
+}
+
+/** Follows in your track, a little behind you. */
+function moveGuest(d: Dive, g: Guest, dt: number) {
+  const last = g.path[g.path.length - 1];
+  if (!last || Math.hypot(last.x - d.x, last.y - d.y) > 12) g.path.push({ x: d.x, y: d.y });
+  while (g.path.length > 7) g.path.shift();
+  const to = g.path[0], ease = 1 - Math.exp(-7 * dt), { x, y } = g;
+  g.x += (to.x - x) * ease; g.y += (to.y - y) * ease;
+  g.vx = (g.x - x) / dt; g.vy = (g.y - y) / dt;
+  if (Math.abs(g.vx) > 25) g.dir = g.vx > 0 ? 1 : -1;
 }
 
 function moveFriends(d: Dive, dt: number) {

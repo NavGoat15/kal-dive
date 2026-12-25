@@ -119,6 +119,22 @@ export const drawSub = (hex: string, light: string): Draw => (c) => {
 export const drawDig: Draw = (c) => { c.drawCircle(0, 4, 66, radial(0, 4, 66, ['#E8B04A66', '#E8B04A00'])); solid(c, 'M-58 30 C-46 10 -22 2 2 2 C28 2 48 12 58 30 C30 38 -30 38 -58 30 Z', '#6A5A3E', 9, { light: '#FFF0C8', lit: 0.8 }); for (const w of [[13, '#1A0A06'], [8.4, '#C2401E']] as const) c.drawPath(shape('M-20 -24 L20 12 M20 -24 L-20 12'), line(w[1], w[0])); };
 export const drawPiece: Draw = (c) => { c.drawCircle(0, 0, 44, radial(0, 0, 44, ['#F0D8A088', '#F0D8A000'])); solid(c, 'M-20 -14 L-8 -18 L4 -14 L18 -17 L14 -6 L20 4 L12 9 L14 18 L0 14 L-10 18 L-21 12 L-16 2 Z', '#B39A68', 5, { light: '#FFF8E0', lit: 1, inside: () => c.drawPath(shape('M-14 10 C-8 2 -2 12 4 2 C6 -4 10 -4 12 -10'), line('#5A3A1E', 1.6)) }); c.drawPath(shape('M-12 -10 L-5 -4 M-5 -10 L-12 -4'), line('#B03A1E', 2.4)); };
 
+/** A lost diver in an old brass helmet, seen from the side. */
+export const drawLost: Draw = (c) => {
+  solid(c, 'M-25 -26 C-25 -33 -12 -33 -12 -26 V8 C-12 14 -25 14 -25 8 Z', '#4C5B5E', 5, { light: '#D6E4E2', lit: 0.8 }); // tank
+  for (const [x, dark] of [[-5, true], [4, false]] as const) { // legs and fins
+    solid(c, `M${x - 6} 6 L${x + 7} 6 L${x + 5} 30 L${x + 3} 50 H${x - 5} L${x - 6} 28 Z`, dark ? '#5E4426' : '#7A5A32', 6, { light: '#E8C894', lit: 0.7 });
+    solid(c, `M${x - 7} 48 H${x + 4} L${x + 12} 62 L${x - 9} 62 Z`, dark ? '#20282B' : '#2E3A3E', 4, { light: '#A9B6B8', lit: 0.6 });
+  }
+  solid(c, 'M-13 -24 C-6 -30 8 -30 13 -23 L12 -4 L10 12 H-12 L-14 -6 Z', '#8A6638', 8, { light: '#FFE2AE', lit: 0.8, inside: () => c.drawPath(shape('M-14 3 H13'), line('#1E1610', 5)) });
+  solid(c, 'M-4 -22 C3 -26 9 -21 9 -15 L17 0 L28 -7 L32 -1 L18 11 C13 12 9 9 7 4 L-3 -12 Z', '#7A5A32', 6, { light: '#F2D29C', lit: 0.8 });
+  c.drawCircle(31, -5, 5, fill('#1A1C1C'));
+  c.drawCircle(32, -6, 3.4, fill('#FF8A4A')); // the signal lamp
+  solid(c, 'M-14 -42 C-14 -62 18 -62 18 -42 C18 -34 14 -27 12 -25 H-9 C-12 -28 -14 -34 -14 -42 Z', '#8E6A2C', 9, { light: '#FFE9B0', lit: 1, inside: () => c.drawPath(shape('M-14 -29 H18'), line('#4A3414', 3)) });
+  c.drawCircle(9, -43, 8.6, fill('#2A1E0E')); c.drawCircle(9, -43, 6.6, radial(6, -46, 9, ['#B9DDE0', '#1D3A42']));
+  c.drawPath(shape('M9 -50 V-36 M2 -43 H16'), line('#5E4420', 1.8));
+};
+
 /** The rock far behind a room. */
 export function drawCaveBack(ctx: Ctx, zone: number, [, mid, dark]: readonly string[]) {
   ctx.fillStyle = vivid(dark); ctx.fillRect(0, 0, CELL, CELL);

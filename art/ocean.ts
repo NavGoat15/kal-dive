@@ -3,13 +3,13 @@
 import { BlendMode, type SkCanvas } from '@shopify/react-native-skia';
 import { LOOT, LOOT_BY_ID, LOOT_RARITY } from '../data/loot.ts';
 import type { Look } from '../data/looks';
-import { DIG_SECONDS, STORM_DARK, VIEW_HEIGHT } from '../data/tuning.ts';
+import { DIG_SECONDS, LOST_SECONDS, STORM_DARK, VIEW_HEIGHT } from '../data/tuning.ts';
 import { bulge, CENTER, CLIFF_TILE, halfWidth, lamps, OCEANS, sail, seaFloor, wallLeft, wallRight, yAtDepth, ZONE_END, zoneAt, ZONES, darkAt } from '../data/zones.ts';
 import { FOE } from '../data/foes.ts';
 import { CELL, WALL_LENGTHS, WALL_R, WRECK } from '../game/cave.ts';
 import { ROCKS, ROPE_X, ventState, type Dive, type Prop } from '../game/dive.ts';
 import { bakeCreatures, drawBent, drawFoe, lightColors } from './creatures.ts';
-import { DECOR_LIGHT, drawBoulder, drawCaveBack, drawCaveMouth, drawDig, drawExit, drawFloor, drawHullBack, drawHullWall, drawJet, drawKey, drawMud, drawMural, drawPiece, drawPocket, drawRoundGlow, drawSpikes, drawSub, drawSwitch, drawVent, drawWall, GATES, ZONE_DECOR } from './places.ts';
+import { DECOR_LIGHT, drawBoulder, drawCaveBack, drawCaveMouth, drawDig, drawExit, drawFloor, drawHullBack, drawHullWall, drawJet, drawKey, drawLost, drawMud, drawMural, drawPiece, drawPocket, drawRoundGlow, drawSpikes, drawSub, drawSwitch, drawVent, drawWall, GATES, ZONE_DECOR } from './places.ts';
 import { bakeDiver, drawDiver } from './diver.ts';
 import { drawChest, drawCoin, drawGlow, drawItem } from './items.ts';
 import { fill, grad, line, radial, rect, round, shape, soft, solid, stain, wear } from './pen.ts';
@@ -202,6 +202,7 @@ function makeCommon(res: number, atlas: Atlas, ocean: number) {
     props: {
       cave: atlas.bake('mouth', [-92, -84, 184, 162], res, drawCaveMouth), sub: atlas.bake('sub', [-450, -205, 900, 300], res * 0.8, drawSub(SUB_COLORS[ocean][0], SUB_COLORS[ocean][1])), dig: atlas.bake('dig', [-68, -62, 136, 104], res, drawDig), piece: atlas.bake('piece', [-46, -46, 92, 92], res, drawPiece),
       exit: atlas.bake('exit', [-76, -76, 152, 152], res * 0.8, drawExit), pocket: atlas.bake('pocket', [-56, -56, 112, 112], res, drawPocket),
+      lost: atlas.bake('lost', [-34, -66, 74, 136], res, drawLost),
       key: atlas.bake('key', [-42, -42, 84, 84], res, drawKey), switch: atlas.bake('switch', [-48, -48, 96, 96], res, (c) => drawSwitch(c, false)), on: atlas.bake('switchOn', [-48, -48, 96, 96], res, (c) => drawSwitch(c, true)),
     },
     murals: zones((z) => atlas.bake(`mural${z}`, [-68, -68, 136, 136], res, (c) => drawMural(c, z))),
@@ -491,8 +492,8 @@ export function drawDive(ctx: Ctx, d: Dive, v: View, w: number, h: number, dt: n
     if (!sees(p.x, p.y, p.sub ? 450 : 96)) continue;
     if (p.used && p.kind !== 'switch' && p.kind !== 'drawing') continue;
     const s = p.kind === 'drawing' ? art.murals[cave?.zone ?? 0] : p.kind === 'switch' && p.used ? art.props.on : p.sub ? art.props.sub : art.props[p.kind as Exclude<Prop['kind'], 'drawing'>];
-    putAt(ctx, s, p.x, p.y + (p.kind === 'key' || p.kind === 'pocket' || p.kind === 'piece' ? Math.sin(t * 2) * 3 : 0));
-    if (p.hold > 0.05 && !p.used) ring(ctx, p.x, p.y - 58, p.hold / (p.kind === 'switch' || p.kind === 'drawing' ? 1.2 : p.kind === 'dig' ? DIG_SECONDS : 1));
+    putAt(ctx, s, p.x, p.y + (p.kind === 'key' || p.kind === 'pocket' || p.kind === 'piece' || p.kind === 'lost' ? Math.sin(t * 2) * 3 : 0));
+    if (p.hold > 0.05 && !p.used) ring(ctx, p.x, p.y - (p.kind === 'lost' ? 84 : 58), p.hold / (p.kind === 'switch' || p.kind === 'drawing' ? 1.2 : p.kind === 'dig' ? DIG_SECONDS : p.kind === 'lost' ? LOST_SECONDS : 1));
   }
   for (const o of d.hazards) {
     if (o.kind === 'flow' ? o.x + o.w / 2 < left || o.x - o.w / 2 > right || o.y + o.h / 2 < top || o.y - o.h / 2 > bottom : !sees(o.x, o.y, 330)) continue;
@@ -594,6 +595,12 @@ export function drawDive(ctx: Ctx, d: Dive, v: View, w: number, h: number, dt: n
     putAt(ctx, art.clouds, left + 20 - ((left * 0.1 + t * 6) % 200), -252);
     putAt(ctx, art.buoy, ROPE_X, Math.sin(t * 1.3) * 3 - 6);
   }
+  if (d.guest && !cave) { // hangs upright when still, leans forward when swimming
+    const g = d.guest, fast = Math.min(1, Math.hypot(g.vx, g.vy) / 160);
+    ctx.save(); ctx.translate(g.x, g.y + Math.sin(t * 1.7) * 3); ctx.scale(g.dir, 1);
+    ctx.rotate(fast * (Math.PI / 2 + Math.atan2(g.vy, Math.abs(g.vx))) * 0.85 + Math.sin(t * 5) * 0.05 * fast);
+    put(ctx, art.props.lost); ctx.restore();
+  }
   const reach = d.reach && { x: d.reach.x - d.x, y: d.reach.y - d.y, ago: d.t - d.reach.t };
   const pose = swim(v.body, {
     t, vx: d.vx, vy: d.vy, ix: d.ix, iy: d.iy, surface: !cave && d.y < 40, air: d.air / d.maxAir, hurt: d.t - d.hurtAt, reach,
@@ -664,7 +671,9 @@ function drawLights(ctx: Ctx, d: Dive, art: Common, strong: number, sees: (x: nu
   }
   for (const o of d.loot) if (!o.taken && sees(o.x, o.y, 40)) glow('#C9A24A', o.x, o.y, 22, 0.42);
   for (const o of d.chests) if (!o.open && sees(o.x, o.y, 60)) glow(o.blue ? '#6FC3F2' : '#C9A24A', o.x, o.y, 44, 0.5);
-  for (const p of d.props) if (sees(p.x, p.y, 80)) glow(p.kind === 'pocket' || p.kind === 'exit' ? '#BFE8F0' : p.kind === 'drawing' ? '#D8B07A' : '#C9A24A', p.x, p.y, p.used ? 24 : 58, p.used ? 0.3 : 0.6);
+  if (d.guest && !d.cave) glow('#E0602A', d.guest.x, d.guest.y, 60, 0.7);
+  for (const p of d.props) if (p.kind === 'lost') { if (!p.used && sees(p.x, p.y, 130)) glow('#E0602A', p.x, p.y, d.t % 1.4 < 0.7 ? 120 : 60); } // blinks for help
+  else if (sees(p.x, p.y, 80)) glow(p.kind === 'pocket' || p.kind === 'exit' ? '#BFE8F0' : p.kind === 'drawing' ? '#D8B07A' : '#C9A24A', p.x, p.y, p.used ? 24 : 58, p.used ? 0.3 : 0.6);
   for (const h of d.hazards) if (h.kind === 'vent' && sees(h.x, h.y, 120)) glow('#E0602A', h.x, h.y - 30, ventState(h) === 'blow' ? 120 : 34);
   if (!d.cave) for (const m of lamps()) if (sees(ROPE_X, yAtDepth(m), 100)) glow('#E0A040', ROPE_X, yAtDepth(m) - 22, d.unlocked.includes(m) ? 90 : 34);
   if (d.hunter && !d.cave) { const a = art.foes.hunter; for (const [x, y, r, color] of a.art.lights!) { const px = d.hunter.x + x * a.k * d.hunter.dir, py = d.hunter.y + y * a.k; if (sees(px, py, 120)) glow(color, px, py, r * a.k * (1 + 0.1 * Math.sin(d.t * 2 + x)), 0.9); } }
@@ -675,7 +684,7 @@ function drawLights(ctx: Ctx, d: Dive, art: Common, strong: number, sees: (x: nu
   }
 }
 
-/** Arrows at the edge of the screen: always to the X of a treasure map, and from the better computers to creatures (4), loot (5), rare loot and bosses (6), wrecks (7) and the Hunter (8). */
+/** Arrows at the edge of the screen: always to the X of a treasure map and a lost diver, and from the better computers to creatures (4), loot (5), rare loot and bosses (6), wrecks (7) and the Hunter (8). */
 function drawPointers(ctx: Ctx, d: Dive, art: Common, left: number, top: number, right: number, bottom: number) {
   const { computer } = d.gear, cx = (left + right) / 2, cy = (top + bottom) / 2, more = computer > 8 ? 2 : 1, far = 1100;
   const show = (o: { x: number; y: number }, kind: keyof Common['pointer'], reach = far) => {
@@ -684,7 +693,7 @@ function drawPointers(ctx: Ctx, d: Dive, art: Common, left: number, top: number,
     const k = ((right - left) / 2 - 90) / Math.max(1, Math.abs(dx)), m = ((bottom - top) / 2 - 60) / Math.max(1, Math.abs(dy)), q = Math.min(k, m);
     ctx.save(); ctx.translate(cx + dx * q, cy + dy * q); ctx.rotate(Math.atan2(dy, dx)); putAt(ctx, art.pointer[kind], 0, 0, kind === 'boss' ? 1.7 : 1.1); ctx.restore();
   };
-  if (!d.cave) for (const p of d.props) if (!p.used && (p.kind === 'dig' || (p.sub && computer > 6))) show(p, p.sub ? 'loot' : 'boss', 1e5);
+  if (!d.cave) for (const p of d.props) if (!p.used && (p.kind === 'dig' || p.kind === 'lost' || (p.sub && computer > 6))) show(p, p.sub ? 'loot' : 'boss', 1e5);
   if (computer < 4) return;
   if (computer > 7 && d.hunter && d.hunter.state !== 'warn') show(d.hunter, 'boss', 3000);
   for (const f of d.foes) if (!FOE[f.kind].boss) show(f, 'foe', 700); else if (computer > 5) show(f, 'boss', 3000);

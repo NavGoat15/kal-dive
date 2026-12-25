@@ -6,7 +6,7 @@ import { drawDive, freeView, newView, warmUp } from '../art/ocean';
 import { itemOf, RARITY, type GearPiece } from '../data/gear';
 import type { Look } from '../data/looks';
 import { LOOT_BY_ID, LOOT_RARITY } from '../data/loot';
-import { VIEW_HEIGHT } from '../data/tuning';
+import { VIEW_HEIGHT, LOST_AFTER, LOST_CHANCE } from '../data/tuning';
 import { BOSS, FOE } from '../data/foes';
 import { DRAWINGS } from '../data/quests';
 import { SUPPLIES } from '../data/supplies';
@@ -42,7 +42,8 @@ function eventToast(e: DiveEvent, d?: Dive): Toast | null {
     case 'trophy': return { text: `${BOSS[e.zone].name} beaten  +${e.amount}`, color: C.gold, big: true };
     case 'cave': return { text: CAVES[e.place].name, color: C.ink, big: true };
     case 'opened': return { text: { rock: 'The wall breaks', lock: 'The lock opens', switch: 'A heavy door opens' }[e.what], color: C.gold };
-    case 'prop': return e.kind === 'piece' ? { text: 'A torn piece of a treasure map. You keep it, even after a rescue', color: C.gold, big: true } : e.kind === 'pocket' ? { text: 'Air pocket: your air is full again', color: '#8FC4CC' } : e.kind === 'key' ? { text: 'You found a key. Find the locked door', color: C.gold }
+    case 'sos': return { text: 'A distress light! A lost diver is down there. Follow the orange arrow', color: C.gold, big: true, long: true };
+    case 'prop': return e.kind === 'lost' ? { text: 'You found a lost diver! Bring them home alive. You share your air', color: C.gold, big: true, long: true } : e.kind === 'piece' ? { text: 'A torn piece of a treasure map. You keep it, even after a rescue', color: C.gold, big: true } : e.kind === 'pocket' ? { text: 'Air pocket: your air is full again', color: '#8FC4CC' } : e.kind === 'key' ? { text: 'You found a key. Find the locked door', color: C.gold }
       : e.kind === 'switch' ? { text: 'Something moves behind the walls', color: C.gold } : e.kind === 'drawing' ? { text: DRAWINGS[d?.cave?.zone ?? 0], color: '#D88A4A', long: true } : null;
     case 'dug': return { text: `Treasure dug up  +${e.amount.toLocaleString('en-US')} coins and ${LOOT_BY_ID[e.id].name}`, color: C.gold, big: true };
     case 'hunter': return { near: { text: 'Something huge is near. Stop beside a rock and do not move!', color: C.red, big: true, long: true }, lost: { text: 'It lost you. Stay still', color: C.good }, strike: null, escaped: { text: 'The Hunter is gone', color: C.good, big: true }, full: { text: 'The Hunter swims away', color: C.good } }[e.what];
@@ -126,7 +127,7 @@ function shownNow(d: Dive, save: Save): Shown {
     depth: save.gear.computer > 0 ? `${depth.toFixed(depth < 1000 ? 1 : 0)} m` : `about ${Math.round(depth)} m`,
     deep: d.pressed > 0, kit: d.kitLeft, key: d.key,
     boss: d.boss ? FOE[d.boss.kind].name : '', bossPart: d.boss ? Math.ceil((d.boss.hp / d.boss.maxHp) * 100) : 0,
-    busy: d.repel > 0 ? `Repellent ${Math.ceil(d.repel)} s` : d.flare > 0 ? `Flare ${Math.ceil(d.flare)} s` : '',
+    busy: d.repel > 0 ? `Repellent ${Math.ceil(d.repel)} s` : d.flare > 0 ? `Flare ${Math.ceil(d.flare)} s` : d.guest ? (d.cave ? 'Lost diver waits outside' : 'Lost diver follows you') : '',
     zone: !d.cave && d.zone >= 0 && d.t - (zoneSince.get(d) ?? 0) < 3 ? ZONES[d.zone].name : '',
     home: d.canGoHome,
     hunter: !d.hunter || d.cave || d.hunter.state === 'leave' ? '' : hidden(d) ? 'Hidden. Do not move' : d.hunter.state === 'warn' ? 'Something is coming. Hide!' : d.hunter.state === 'search' ? 'It is looking for you' : 'It sees you! Hide beside a rock',
@@ -219,7 +220,7 @@ const HANDS_OFF = { touchAction: 'none', userSelect: 'none', cursor: 'pointer' }
 const HUNTER_SOUND = { near: 'hunter', lost: undefined, strike: 'strike', escaped: 'win', full: undefined } as const;
 const EVENT_SOUND: Partial<Record<DiveEvent['type'], Sfx>> = {
   loot: 'loot', coin: 'coin', gear: 'chest', treasure: 'chest', hurt: 'hurt', noAir: 'alarm', lowAir: 'alarm', pressure: 'alarm', turnBack: 'alarm', swing: 'swing', hit: 'hit', strike: 'strike', kill: 'kill', boss: 'boss',
-  trophy: 'win', dug: 'win', cave: 'cave', outside: 'cave', opened: 'chest', prop: 'bubble', photo: 'coin', supply: 'bubble', checkpoint: 'win',
+  trophy: 'win', dug: 'win', cave: 'cave', outside: 'cave', opened: 'chest', prop: 'bubble', sos: 'alarm', photo: 'coin', supply: 'bubble', checkpoint: 'win',
 };
 
 export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: Look; setSave: (s: Save) => void; onEnd: (d: Dive) => void }) {
@@ -228,7 +229,7 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
   const [lesson, setLesson] = useState(0);
   // Everything heavy happens here, before the dive clock starts
   const [dive] = useState(() => makeDive(save.gear, teaching ? 0 : save.seas[save.ocean].startFrom, save.seas[teaching ? 0 : save.ocean].checkpoints, save.found, Math.random, ownedGear(save), {
-    ocean: teaching ? 0 : save.ocean, storm: !teaching && stormOn(save, dayKey()), calm: teaching, piece: save.dives > 3 && !save.spot, spot: save.spot, perks: perksOf(save), kit: save.kit, kitLeft: save.kit ? save.supplies[save.kit] ?? 0 : 0, reel: save.reel }));
+    ocean: teaching ? 0 : save.ocean, storm: !teaching && stormOn(save, dayKey()), calm: teaching, piece: save.dives > 3 && !save.spot, lost: !teaching && save.dives >= LOST_AFTER && Math.random() < LOST_CHANCE, spot: save.spot, perks: perksOf(save), kit: save.kit, kitLeft: save.kit ? save.supplies[save.kit] ?? 0 : 0, reel: save.reel }));
   const [view] = useState(() => newView(dive, look, diveRes(height)));
   useEffect(() => () => freeView(view), [view]);
   if (process.env.EXPO_PUBLIC_TEST) (globalThis as { dive?: Dive }).dive = dive; // speed tests only, not in the published game
@@ -275,7 +276,7 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
         if (e.type === 'zone') zoneSince.set(dive, dive.t);
         if (next) showToast.current(next);
         if (e.type === 'hurt' || e.type === 'lowAir' || e.type === 'pressure') buzz('hurt');
-        else if (e.type === 'checkpoint' || e.type === 'gear' || e.type === 'treasure' || e.type === 'trophy' || e.type === 'dug') buzz('win');
+        else if (e.type === 'checkpoint' || e.type === 'gear' || e.type === 'treasure' || e.type === 'trophy' || e.type === 'dug' || (e.type === 'prop' && e.kind === 'lost')) buzz('win');
         else if (e.type === 'hunter' && e.what === 'near') buzz('hurt');
         else if (e.type === 'loot' || e.type === 'coin') buzz('tap');
       }
@@ -378,7 +379,7 @@ export function DiveScreen({ save, look, setSave, onEnd }: { save: Save; look: L
           <Button title="Continue" onPress={() => setPaused(null)} />
           <Button kind="quiet" title="Settings" onPress={() => setPaused('settings')} />
           <Button kind="danger" title="Give up the dive" onPress={() => { setPaused(null); rescue(dive); end(); }} />
-          <T size={13} color={C.soft} style={{ textAlign: 'center' }}>Giving up means a rescue: you lose half of your bag.</T>
+          <T size={13} color={C.soft} style={{ textAlign: 'center' }}>Giving up means a rescue: you lose all the loot in your bag.</T>
         </Sheet>
       )}
       {paused === 'settings' && <Settings save={save} setSave={setSave} onClose={() => setPaused('menu')} />}

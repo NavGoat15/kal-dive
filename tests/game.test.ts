@@ -41,7 +41,7 @@ test('every random map is playable: loot is reachable and the rope is clear', ()
   }
 });
 
-test('air runs out, then health, then you are rescued with half the bag', () => {
+test('air runs out, then health, then you are rescued without the loot', () => {
   const d = dive(NEW_SAVE);
   d.loot = []; d.coinSpots = []; d.chests = []; d.foes = []; d.hazards = [];
   d.y = 600; d.x = ROPE_X;
@@ -52,8 +52,8 @@ test('air runs out, then health, then you are rescued with half the bag', () => 
   assert.ok(d.hp > 40 && d.hp < 60);
   run(d, 6, 0, 0);
   assert.equal(d.over, 'rescued');
-  assert.equal(d.bag.length, 2);
-  assert.equal(d.lost.length, 2);
+  assert.equal(d.bag.length, 0);
+  assert.equal(d.lost.length, 4);
 });
 
 test('the bag never overfills and the rest stays in the sea', () => {
@@ -173,11 +173,13 @@ test('old or partial saves load', () => {
   assert.deepEqual(s.stash, {});
 });
 
-test('rescue with an empty or single-item bag loses nothing', () => {
+test('a rescue takes even a single item, and an empty bag is fine', () => {
   const d = dive(NEW_SAVE);
+  rescue(d);
+  assert.deepEqual([d.bag, d.lost, d.over], [[], [], 'rescued']);
   d.bag = ['seashell'];
   rescue(d);
-  assert.deepEqual(d.bag, ['seashell']);
+  assert.deepEqual([d.bag, d.lost], [[], ['seashell']]);
 });
 
 test('blue chests: gear is usable, needs no bag space, survives a rescue and can be worn', () => {

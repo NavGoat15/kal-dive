@@ -6,8 +6,8 @@ import { SLOTS } from '../data/gear.ts';
 import { LOOT, LOOT_BY_ID } from '../data/loot.ts';
 import { OCEANS, ZONES } from '../data/zones.ts';
 import { ACHIEVEMENTS, DAILY, DRAWINGS, SIDE, STORY } from '../data/quests.ts';
-import { DIG_PAY, ZONE_INCOME } from '../data/tuning.ts';
-import { makeDive, step } from '../game/dive.ts';
+import { DIG_PAY, LOST_AIR, LOST_PAY, ZONE_INCOME } from '../data/tuning.ts';
+import { ledgeGap, makeDive, rescue, step } from '../game/dive.ts';
 import { bonusReady, claim, claimBonus, claimCollection, claimDaily, claimMedal, dailyList, dayKey, stormOn, freshDay, learn, levelOf, perksOf, pointsLeft, progress, questsReady, sideNow, storyNow, tintsOpen, xpNeeded } from '../game/quests.ts';
 import { buyDeal, buyKit, buyReel, dealOf, dealPrice, finishDive, fromStored, isLocked, kitPrice, list, listPrice, NEW_SAVE, saleChance, sellAll, unlist, type Save } from '../game/save.ts';
 import { seeded } from './seeded.ts';
@@ -150,4 +150,34 @@ test('treasure maps: four pieces make an X, digging pays once, and pieces surviv
   // The X stays until it is dug up
   const other = makeDive(s.gear, 0, [], [], seeded(6)); other.over = 'home';
   assert.deepEqual(finishDive(s, other).spot, s.spot);
+});
+
+test('a rescue costs all loot, but not coins, gear or the one rare thing of a submarine', () => {
+  const s: Save = { ...NEW_SAVE, coins: 50, dives: 9 }, d = makeDive(s.gear, 0, [], [], seeded(1));
+  Object.assign(d, { bag: ['oldwatch', 'blackbox'], newFinds: ['oldwatch', 'blackbox'], found: new Set(['oldwatch', 'blackbox']), coins: 30, storm: true, gearFound: [{ slot: 'fins', level: 1, alt: false }] });
+  rescue(d);
+  const after = finishDive(s, d);
+  assert.deepEqual([after.stash, after.coins, after.spares.length, after.found], [{}, 80, 1, ['oldwatch']]);
+});
+
+test('lost divers: found, led home through open water, and paid only when you come home', () => {
+  for (let seed = 0; seed < 20; seed++) {
+    const ocean = seed % 4, gear = { ...NEW_SAVE.gear, suit: OCEANS[ocean].gear, breathing: 3 } as Save['gear'];
+    const d = makeDive(gear, 0, [], [], seeded(seed), gear, { ocean, lost: true, calm: true }), p = d.props.find((o) => o.kind === 'lost')!;
+    assert.ok(d.events.some((e) => e.type === 'sos') && d.props.filter((o) => o.kind === 'lost').length === 1);
+    Object.assign(d, { x: p.x, y: p.y, foes: [], hazards: [], hp: 1e6, maxHp: 1e6 });
+    for (let i = 0; i < 120; i++) step(d, 0, 0, 1 / 60, seeded(i));
+    assert.ok(d.guest, `seed ${seed}`);
+    const air = d.air; step(d, 0, 0, 1 / 60); assert.ok(Math.abs(air - d.air - LOST_AIR / 60) < 1e-6);
+    for (let i = 0; i < 600; i++) {
+      step(d, Math.sin(i / 90), -0.6, 1 / 60, seeded(i));
+      assert.ok(d.cave || d.ledges.every((l) => ledgeGap(l, d.guest!.x, d.guest!.y) > 0), 'never inside a rock');
+      assert.ok(d.cave || Math.hypot(d.guest!.x - d.x, d.guest!.y - d.y) < 320, 'stays close');
+    }
+    const s: Save = { ...NEW_SAVE, dives: 9 }, coins = d.coins;
+    d.over = 'home'; d.bag = [];
+    assert.equal(finishDive(s, d).coins, coins + ZONE_INCOME[p.zone!] * LOST_PAY);
+    d.over = 'rescued';
+    assert.equal(finishDive(s, d).coins, coins);
+  }
 });
