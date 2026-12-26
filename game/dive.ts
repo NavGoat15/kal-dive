@@ -292,8 +292,22 @@ function enterCave(d: Dive, zone: number, rng: Rng, sub = false) {
   d.events.push({ type: 'cave', place: cave.place });
 }
 
+/** Where a diver comes out: above the opening and out of its reach, or beside it when a rock or the surface is in the way. */
+export function besideCave(hole: { x: number; y: number }, ledges: Ledge[]): { x: number; y: number } | undefined {
+  for (let turn = 0; turn <= 12; turn++) for (const side of [1, -1]) {
+    const a = (turn * side * Math.PI) / 12, at = (far: number) => ({ x: hole.x + Math.sin(a) * far, y: hole.y - Math.cos(a) * far });
+    const end = at(OUT_OF_CAVE);
+    if (end.y < SURFACE_ZONE || end.y > seaFloor() - 60 || end.x < wallLeft(end.y) + 60 || end.x > wallRight(end.y) - 60) continue;
+    // The whole way there must be open water, so nobody comes out behind a rock
+    if ([0.25, 0.5, 0.75, 1].every((k) => { const p = at(OUT_OF_CAVE * k); return ledges.every((l) => ledgeGap(l, p.x, p.y) > DIVER_R); })) return end;
+  }
+}
+const OUT_OF_CAVE = 130; // an opening pulls a diver in from 84
+
 function leaveCave(d: Dive) {
-  Object.assign(d, d.sea!.place, { x: d.sea!.x, y: d.sea!.y + 60, vx: 0, vy: 0, cave: null, sea: null, moved: d.t, trail: [], shots: [], bubbles: [], reach: null, swing: null, safeUntil: d.t + 1.5 });
+  const { place, x, y } = d.sea!;
+  const hole = place.props.filter((p) => p.kind === 'cave').sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+  Object.assign(d, place, besideCave(hole, place.ledges) ?? { x, y }, { vx: 0, vy: 0, cave: null, sea: null, moved: d.t, trail: [], shots: [], bubbles: [], reach: null, swing: null, safeUntil: d.t + 1.5 });
   d.events.push({ type: 'outside' });
 }
 
@@ -517,6 +531,8 @@ function useProp(d: Dive, p: Prop, dt: number, rng: Rng): boolean {
   const near = Math.hypot(p.x - d.x, p.y - d.y) < DIVER_R + (p.kind === 'cave' || p.kind === 'exit' ? 62 : 48);
   // The way out waits until you have been somewhere, so nobody is thrown out right after coming in
   if (p.kind === 'exit' && d.t - d.moved < 3) return false;
+  // Someone who drifts back to the opening right after coming out must swim away from it once before it lets them in again
+  if (p.kind === 'cave' && near && d.t - d.moved < 3) p.hold = -Infinity;
   const time = p.kind === 'cave' || p.kind === 'exit' ? ENTER_SECONDS : p.kind === 'switch' || p.kind === 'drawing' ? 1.2 : p.kind === 'dig' ? DIG_SECONDS : p.kind === 'lost' ? LOST_SECONDS : 0;
   p.hold = near ? p.hold + dt : Math.max(0, p.hold - dt * 2);
   if (!near || p.hold < time) return false;

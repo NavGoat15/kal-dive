@@ -17,6 +17,18 @@ new ResizeObserver(look).observe(document.body);
 upright.addEventListener('change', () => { look(); scrollTo(0, 0); });
 addEventListener('focusout', () => scrollTo(0, 0)); // iPhones can leave the page shifted after the keyboard, and then presses land beside the buttons
 addEventListener('resize', look);
+// The page must never zoom: iPhones can get stuck that way, with no way back. Two fingers are normal here (swim and attack), a pinch is not.
+for (const pinch of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) document.addEventListener(pinch, (e) => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
+// If it zooms anyway, writing the page's size rule again puts it back.
+const rule = document.querySelector<HTMLMetaElement>('meta[name=viewport]')!, normal = rule.content;
+const unzoom = () => {
+  if ((visualViewport?.scale ?? 1) < 1.01) return;
+  rule.content = normal.replace('initial-scale=1,', 'initial-scale=1.0001,');
+  requestAnimationFrame(() => { rule.content = normal; scrollTo(0, 0); });
+};
+visualViewport?.addEventListener('resize', unzoom);
+addEventListener('pageshow', unzoom);
 const watch = (changed: () => void) => { users.add(changed); return () => { users.delete(changed); }; };
 export const useScreen = () => useSyncExternalStore(watch, () => now);
 

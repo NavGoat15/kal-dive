@@ -6,7 +6,7 @@ import { SLOTS, type GearLevels } from '../data/gear.ts';
 import { LOOT_BY_ID } from '../data/loot.ts';
 import { OCEANS, sail, seaFloor, ZONE_END, ZONE_Y, ZONES, yAtDepth } from '../data/zones.ts';
 import { CAVES, CELL, makeCave, WRECK } from '../game/cave.ts';
-import { bagValue, DIVER_R, ledgeGap, makeDive, ROPE_X, step, useKit, wayHome, type Dive, type Ledge } from '../game/dive.ts';
+import { bagValue, besideCave, DIVER_R, ledgeGap, makeDive, ROPE_X, step, useKit, wayHome, type Dive, type Ledge } from '../game/dive.ts';
 import { newFoe } from '../game/foes.ts';
 import { hidden } from '../game/hunter.ts';
 import { NEW_SAVE } from '../game/save.ts';
@@ -61,9 +61,34 @@ test('going into a cave and out again keeps the sea as it was', () => {
   run(d, 2.5);
   Object.assign(d, { x: exit.x, y: exit.y });
   run(d, 1.8);
-  assert.ok(!d.cave && d.ledges === sea && Math.abs(d.x - hole.x) < 40);
+  assert.ok(!d.cave && d.ledges === sea && Math.hypot(d.x - hole.x, d.y - hole.y) > 100);
   assert.deepEqual(d.bag.slice(0, 1), ['seashell']);
+  run(d, 6); // resting outside never takes the diver back in
+  assert.ok(!d.cave);
+  Object.assign(d, { x: hole.x, y: hole.y, moved: d.t }); // carried straight back onto the opening: still outside
+  run(d, 6);
+  assert.ok(!d.cave);
   assert.equal(d.tally['cave:0'], 1);
+  Object.assign(d, { x: hole.x, y: hole.y - 130 }); // away once, then back on purpose
+  run(d, 0.2);
+  Object.assign(d, { x: hole.x, y: hole.y });
+  run(d, 1.3);
+  assert.ok(d.cave, 'can still be entered again');
+});
+
+test('there is always open water outside a cave, and nearly always straight above it', () => {
+  let all = 0, above = 0;
+  for (let ocean = 0; ocean < OCEANS.length; ocean++) for (let seed = 0; seed < 40; seed++) {
+    const d = makeDive(level(1), 0, [], [], seeded(seed), level(1), { ocean });
+    for (const hole of d.props.filter((p) => p.kind === 'cave')) {
+      const p = besideCave(hole, d.ledges);
+      assert.ok(p, `ocean ${ocean} seed ${seed} zone ${hole.zone}`);
+      assert.ok(d.ledges.every((l) => ledgeGap(l, p.x, p.y) > DIVER_R));
+      all++; if (p.y < hole.y - 60) above++;
+    }
+  }
+  sail(0);
+  assert.ok(above / all > 0.9, `${above} of ${all}`);
 });
 
 test('every creature warns before it strikes, can be escaped, and falls to a few hits', () => {

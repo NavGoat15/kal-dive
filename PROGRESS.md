@@ -77,6 +77,10 @@ Safe point before it: git tag `backup-before-lost-divers`.
 - **Lost divers:** 1 dive in 50, after 5 dives (`LOST_` numbers in `data/tuning.ts`). Orange arrow and blinking light, stay beside them 1.5 s, they follow in your track and air runs 1.25 times as fast. Bringing them home pays 10 average dives of that zone; a rescue pays nothing.
 - The user does not want cards or bonuses to pick during a dive.
 
+## Cave exit and page zoom (user reported on 2026-12-26)
+- **Leaving a cave** puts the diver 130 above the opening (out of its reach), or beside it if a rock is in the way (`besideCave`). Someone who drifts back within 3 seconds must swim away once before it lets them in again.
+- **The page can never zoom:** size rule and `touch-action` in `public/index.html`, pinch blocking and an automatic way back in `ui/screen.ts`. The iPhone's own Zoom (Accessibility, three fingers) cannot be blocked by a website.
+
 ## Not checked
 - The four oceans, the Hunter and the treasure maps were only played by test programs, not by a person or on a real iPhone.
 - Never tried on a real phone or by ear: sounds and music were only checked for errors.
