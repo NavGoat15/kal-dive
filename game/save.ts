@@ -15,6 +15,8 @@ export interface Spare extends GearPiece { fresh?: boolean } // fresh = from a c
 export interface Sea { deepest: number; checkpoints: number[]; startFrom: number }
 /** An X on the map. `side` = left or right of the rope. */
 export interface Spot { ocean: number; depth: number; side: 1 | -1 }
+/** The bag of a diver who had to be rescued. Only the next dive in that ocean can bring it back. */
+export interface Sunk { ocean: number; x: number; y: number; depth: number; ids: string[] }
 
 export interface Save {
   look: Look | null; // null until the player has made a diver
@@ -24,6 +26,7 @@ export interface Save {
   spares: Spare[]; // gear at home that is not worn. Nothing leaves this list unless the player wears or sells it
   ocean: number; seas: Sea[]; // where the boat is, and one entry for each ocean
   pieces: number; spot: Spot | null; // torn pieces of a treasure map, and the X once it is complete
+  sunk: Sunk | null;
   found: string[];
   dives: number;
   deepest: number; // in any ocean
@@ -50,7 +53,7 @@ export const NEW_SAVE: Save = {
   look: null,
   coins: 0,
   gear: { suit: 1, breathing: 0, mask: 0, fins: 0, light: 0, weapon: 0, buoyancy: 0, bag: 0, gloves: 0, computer: 0 },
-  stash: {}, spares: [], ocean: 0, seas: OCEANS.map(() => ({ deepest: 0, checkpoints: [], startFrom: 0 })), pieces: 0, spot: null, found: [],
+  stash: {}, spares: [], ocean: 0, seas: OCEANS.map(() => ({ deepest: 0, checkpoints: [], startFrom: 0 })), pieces: 0, spot: null, sunk: null, found: [],
   dives: 0, deepest: 0, bestDive: 0, totalCoins: 0, vibration: true, showFps: false,
   sound: true, music: true, lefty: false, bigText: false, trophies: [], supplies: {}, kit: null, reel: false, tally: {}, xp: 0, skills: {}, claimed: [], daily: null,
   listings: [], news: [], dealDay: '', tutor: 'dive',
@@ -139,8 +142,9 @@ export function finishDive(s: Save, d: Dive, rng: () => number = Math.random): S
   const supplies = d.kit ? { ...s.supplies, [d.kit]: Math.max(0, (s.supplies[d.kit] ?? 0) - d.kitUsed) } : s.supplies;
   const seas = s.seas.map((sea, i) => (i === d.ocean ? { ...sea, deepest: Math.max(sea.deepest, d.maxDepth), checkpoints: [...d.unlocked].sort((a, b) => a - b) } : sea));
   const map = d.dug ? { pieces: 0, spot: null } : readMap(s, s.pieces + d.pieces, d.ocean, rng);
+  const sunk = d.lost.length && d.sankAt ? { ocean: d.ocean, ...d.sankAt, ids: d.lost } : d.sack ? null : s.sunk;
   return {
-    ...earn(s, d.coins + stormPay(d) + lostPay(d) + news.reduce((a, n) => a + n.coins, 0)), ...map, seas, stash, spares: [...s.spares, ...d.gearFound.map((g) => ({ ...g, fresh: true }))],
+    ...earn(s, d.coins + stormPay(d) + lostPay(d) + news.reduce((a, n) => a + n.coins, 0)), ...map, sunk, seas, stash, spares: [...s.spares, ...d.gearFound.map((g) => ({ ...g, fresh: true }))],
     found: [...d.found], dives: s.dives + 1, listings: s.listings.filter((_, i) => !sold[i]), news, tally, supplies,
     kit: d.kit && !supplies[d.kit] ? null : s.kit, trophies: [...new Set([...s.trophies, ...d.trophies])], xp: s.xp + diveXp(s, d),
     deepest: Math.max(s.deepest, d.maxDepth), bestDive: Math.max(s.bestDive, bagValue(d.bag) + d.coins + stormPay(d) + lostPay(d)),

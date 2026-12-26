@@ -9,7 +9,7 @@ const HELP: [string, string][] = [
   ['Swim', 'Drag the joystick. In Settings you can swap it with the attack button.'],
   ['Air', 'It runs out under water. At the surface it fills up again. With no air left you lose health.'],
   ['Loot', 'Swim into glowing things. Your bag only holds so much. Sell it all in the Market.'],
-  ['Going home', 'End the dive at the surface or at a lamp you have lit. If your health runs out you are rescued, but lose all the loot in your bag. Coins and gear are kept.'],
+  ['Going home', 'End the dive at the surface or at a lamp you have lit. If your health runs out you are rescued, but your bag stays where you were. Your next dive in that ocean is the only chance to fetch it. Coins and gear are kept.'],
   ['Fighting', 'Press the round button. It hits the nearest creature. A red ring means it is about to attack: swim aside, then hit back.'],
   ['Depth', 'Your suit decides how deep is safe. Deeper than that, the pressure hurts you.'],
   ['Caves', 'Wait at a dark opening to go in. The best loot is at the end. Bubbles under the ceiling fill your air once.'],

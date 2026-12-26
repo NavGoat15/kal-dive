@@ -6,6 +6,7 @@ import { GEAR } from '../data/gear';
 import { MAP_PIECES } from '../data/tuning';
 import { OCEANS, zoneOf, ZONES } from '../data/zones';
 import { CAVES, WRECK } from '../game/cave';
+import { bagValue } from '../game/dive';
 import { dayKey, stormOn } from '../game/quests';
 import { atSea, conquered, oceanOpen, ownedGear, type Save } from '../game/save';
 import { Button, C, FoeIcon, Icon, T } from './kit';
@@ -75,6 +76,7 @@ export function MapPage({ save, setSave, onDive }: { save: Save; setSave: (s: Sa
                 </View>
               </>
             )}
+            {save.sunk && <T bold size={13} color="#FF9A6A">Lost bag: {OCEANS[save.sunk.ocean].name}, {meters(save.sunk.depth)}, worth {bagValue(save.sunk.ids).toLocaleString('en-US')}. One dive to fetch it.</T>}
             {!save.spot && <T size={13} color={C.soft}>Torn map pieces: {save.pieces} of {MAP_PIECES}</T>}
             {save.spot && spotZone < 0 && <T bold size={13} color="#FF8A6A">Your X is in the {OCEANS[save.spot.ocean].name}.</T>}
             {stormOn(save, dayKey()) && <T bold size={13} color="#E9C48C">Storm today: loot pays double.</T>}

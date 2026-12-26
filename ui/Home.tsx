@@ -8,6 +8,7 @@ import { BOSS } from '../data/foes';
 import { itemOf, type GearLevels } from '../data/gear';
 import type { Look } from '../data/looks';
 import { OCEANS, safeDepth, suitSea } from '../data/zones';
+import { bagValue } from '../game/dive';
 import { dayKey, stormOn } from '../game/quests';
 import { atSea, nextSuit, oceanOpen, type Save } from '../game/save';
 import { Animated2D, Avatar, Button, C, Glow, Icon, Meter, Sheet, sharpness, T, useDiver } from './kit';
@@ -55,6 +56,7 @@ export function Home({ save, look, onEditLook, setSave, onDive, onMarket, onMap,
         <Icon name="gear" size={26} />
       </Pressable>
       <View style={[s.bottom, { right: 18, bottom: inset.bottom + 6 }]}>
+        {save.sunk?.ocean === ocean && <T bold size={14} color="#FF9A6A" lines={1} style={s.storm}>Lost bag: {save.sunk.depth.toLocaleString('en-US')} m, worth {bagValue(save.sunk.ids).toLocaleString('en-US')}</T>}
         {storm && <T bold size={14} color="#E9C48C" style={s.storm}>Storm day: loot pays double</T>}
         <Pressable accessibilityRole="button" onPress={onDive} style={({ pressed }) => [s.dive, { opacity: pressed ? 0.75 : 1 }]}>
           <T bold size={36} color="#FFF6EA" style={{ letterSpacing: 12, marginRight: -12 }}>DIVE</T>

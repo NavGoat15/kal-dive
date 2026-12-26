@@ -22,7 +22,7 @@ export function Results({ dive, before, save, setSave, onMarket, onAgain, onQues
     <View style={{ flex: 1, backgroundColor: C.page, flexDirection: 'row', paddingLeft: inset.left + 16, paddingRight: inset.right }}>
       <View style={[s.left, { paddingBottom: inset.bottom + 10 }]}>
       <T bold caps size={24} style={{ textAlign: 'center' }}>{rescued ? 'You were rescued' : 'Back home safely'}</T>
-      {rescued && <T color={C.soft} size={13.5} style={{ textAlign: 'center' }}>{dive.lost.length > 0 ? `You lost all your loot, worth ${bagValue(dive.lost).toLocaleString('en-US')}. Your coins and gear are safe.` : 'Nothing was lost.'}</T>}
+      {rescued && <T color={C.soft} size={13.5} style={{ textAlign: 'center' }}>{dive.lost.length > 0 ? `Your bag, worth ${bagValue(dive.lost).toLocaleString('en-US')}, sank at ${dive.sankAt!.depth.toLocaleString('en-US')} m. You get one dive to fetch it. Your coins and gear are safe.` : 'Nothing was lost.'}</T>}
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Card style={s.stat}><T size={13} color={C.soft}>Deepest</T><T bold size={18}>{dive.maxDepth.toFixed(1)} m</T></Card>
           <Card style={s.stat}><T size={13} color={C.soft}>Loot value</T><Coins n={bagValue(dive.bag)} size={18} /></Card>
@@ -47,6 +47,7 @@ export function Results({ dive, before, save, setSave, onMarket, onAgain, onQues
           </Card>
         ))}
         {dive.guest && <Card style={[s.item, { borderColor: '#8A6B36' }]}><View style={{ flex: 1 }}><T bold size={16}>{rescued ? 'The lost diver is safe too' : 'You saved a lost diver'}</T><T size={13} color={C.soft}>{rescued ? 'The rescue boat took you both. No reward this time.' : 'Their family pays you a big reward.'}</T></View>{!rescued && <Coins n={lostPay(dive)} />}</Card>}
+        {dive.sack && <Card style={[s.item, { borderColor: '#8A6B36' }]}><View style={{ flex: 1 }}><T bold size={16}>{!dive.sack.got ? 'Your old lost bag is gone' : rescued ? 'Your lost bag sank again' : 'You brought your lost bag home'}</T><T size={13} color={C.soft}>{!dive.sack.got ? 'You had one dive to fetch it.' : rescued ? 'You get one more dive for all of it.' : 'Its loot is yours again.'}</T></View></Card>}
         {stormPay(dive) > 0 && <Card style={[s.item, { borderColor: '#8A6B36' }]}><View style={{ flex: 1 }}><T bold size={16}>Storm bonus</T><T size={13} color={C.soft}>Paid now. You can still sell the loot.</T></View><Coins n={stormPay(dive)} /></Card>}
         {dive.pieces > 0 && <Card style={[s.item, { borderColor: '#8A6B36' }]}><View style={{ flex: 1 }}><T bold size={16}>{save.spot ? 'Your treasure map is complete' : 'A torn piece of a treasure map'}</T><T size={13.5} color={C.soft}>{save.spot ? `The X is in the ${OCEANS[save.spot.ocean].name}, ${save.spot.depth.toLocaleString('en-US')} m deep. An arrow shows the way.` : `${save.pieces} of ${MAP_PIECES} pieces`}</T></View></Card>}
         {save.news.map((n, i) => <Card key={`n${i}`} style={s.item}><ItemIcon id={n.id} size={40} /><T style={{ flex: 1 }}>Sold at the market while you were diving</T><Coins n={n.coins} /></Card>)}
@@ -63,7 +64,7 @@ export function Results({ dive, before, save, setSave, onMarket, onAgain, onQues
             </Card>
           );
         })}
-        {counts.size === 0 && dive.gearFound.length === 0 && <Card><T style={{ textAlign: 'center' }}>{dive.lost.length > 0 ? 'Your loot sank. Go home before your air or health runs out.' : 'No loot this time. Swim into glowing items to take them.'}</T></Card>}
+        {counts.size === 0 && dive.gearFound.length === 0 && <Card><T style={{ textAlign: 'center' }}>{dive.lost.length > 0 ? 'Your bag waits where you left it. Only your next dive in this ocean can bring it back.' : 'No loot this time. Swim into glowing items to take them.'}</T></Card>}
         {[...counts].sort((a, b) => LOOT_BY_ID[b[0]].value - LOOT_BY_ID[a[0]].value).map(([id, n], i) => {
           const item = LOOT_BY_ID[id];
           return (

@@ -160,6 +160,36 @@ test('a rescue costs all loot, but not coins, gear or the one rare thing of a su
   assert.deepEqual([after.stash, after.coins, after.spares.length, after.found], [{}, 80, 1, ['oldwatch']]);
 });
 
+test('a lost bag waits for exactly one dive in the same ocean', () => {
+  const ids = ['oldwatch', 'seashell', 'blackbox'];
+  for (let seed = 0; seed < 40; seed++) {
+    const ocean = seed % 4, gear = { ...NEW_SAVE.gear, suit: OCEANS[ocean].gear } as Save['gear'], old: Save = { ...NEW_SAVE, gear, dives: 9, ocean };
+    const dead = makeDive(gear, 0, [], [], seeded(seed), gear, { ocean, calm: true }), rock = dead.ledges[seed * 3];
+    Object.assign(dead, { x: rock.x1 - rock.r - 23, y: rock.y, bag: [...ids] }); // right beside a rock, and the next dive has other rocks
+    rescue(dead);
+    const s = fromStored(JSON.parse(JSON.stringify(finishDive(old, dead))));
+    assert.ok(s.sunk?.ocean === ocean && s.sunk.ids.length === 3 && Object.keys(s.stash).length === 0);
+    // Another ocean, or the tutorial, leaves it alone
+    const away = makeDive(gear, 0, [], [], seeded(1), gear, { ocean: (ocean + 1) % 4 }); away.over = 'home';
+    assert.deepEqual(finishDive(s, away).sunk, s.sunk);
+    const next = () => makeDive(gear, 0, [], [], seeded(seed + 500), gear, { ocean, calm: true, sunk: s.sunk });
+    const missed = next(); missed.over = 'home';
+    assert.equal(finishDive(s, missed).sunk, null);
+    const d = next(), p = d.props.find((o) => o.kind === 'sack')!;
+    assert.ok(d.ledges.every((l) => ledgeGap(l, p.x, p.y) > 40) && Math.hypot(p.x - dead.x, p.y - dead.y) < 500, `seed ${seed}`);
+    Object.assign(d, { x: p.x, y: p.y, foes: [], hazards: [], loot: [], chests: [], coinSpots: [], bag: Array(d.bagMax).fill('seashell') });
+    step(d, 0, 0, 1 / 60);
+    step(d, 0, 0, 1 / 60);
+    assert.ok(d.sack!.got && d.bag.length === d.bagMax + 3 && d.found.has('blackbox'), 'once, and also with a full bag');
+    const won = structuredClone(d); won.over = 'home';
+    const after = finishDive(s, won);
+    assert.ok(after.sunk === null && after.stash.oldwatch === 1 && after.found.includes('blackbox'));
+    rescue(d);
+    assert.equal(finishDive(s, d).sunk!.ids.length, d.bagMax + 3, 'sinks again with everything');
+  }
+  assert.equal(fromStored({ dives: 3, coins: 7 }).sunk, null); // saves from before
+});
+
 test('lost divers: found, led home through open water, and paid only when you come home', () => {
   for (let seed = 0; seed < 20; seed++) {
     const ocean = seed % 4, gear = { ...NEW_SAVE.gear, suit: OCEANS[ocean].gear, breathing: 3 } as Save['gear'];

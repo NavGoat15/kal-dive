@@ -135,6 +135,15 @@ export const drawLost: Draw = (c) => {
   c.drawPath(shape('M9 -50 V-36 M2 -43 H16'), line('#5E4420', 1.8));
 };
 
+/** The lost bag of a rescued diver: canvas and straps, held up by an orange float. */
+export const drawSack: Draw = (c) => {
+  c.drawPath(shape('M0 -34 V-14'), line('#0B1012', 4)); c.drawPath(shape('M0 -34 V-14'), line('#8A8468', 2));
+  solid(c, 'M-11 -44 C-11 -56 11 -56 11 -44 C11 -34 6 -30 0 -30 C-6 -30 -11 -34 -11 -44 Z', '#B5532A', 5, { light: '#FFD2A8', lit: 0.9 });
+  solid(c, 'M-12 -14 L12 -14 L16 -4 C28 4 30 26 20 34 C8 40 -10 40 -21 34 C-30 26 -27 4 -16 -4 Z', '#5F5A40', 9, { light: '#E6DDB4', lit: 0.8, inside: () => { c.drawPath(shape('M-28 14 H28'), line('#2A2418', 6)); c.drawPath(shape('M-9 -14 L-12 38 M9 -14 L12 38'), line('#3A3424', 3)); } });
+  c.drawPath(shape('M-15 -6 H15'), line('#2A2418', 5));
+  solid(c, 'M-6 8 H6 V20 H-6 Z', '#8A6B36', 3, { light: '#F1DDA6', lit: 1 });
+};
+
 /** The rock far behind a room. */
 export function drawCaveBack(ctx: Ctx, zone: number, [, mid, dark]: readonly string[]) {
   ctx.fillStyle = vivid(dark); ctx.fillRect(0, 0, CELL, CELL);

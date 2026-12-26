@@ -81,6 +81,12 @@ Safe point before it: git tag `backup-before-lost-divers`.
 - **Leaving a cave** puts the diver 130 above the opening (out of its reach), or beside it if a rock is in the way (`besideCave`). Someone who drifts back within 3 seconds must swim away once before it lets them in again.
 - **The page can never zoom:** size rule and `touch-action` in `public/index.html`, pinch blocking and an automatic way back in `ui/screen.ts`. The iPhone's own Zoom (Accessibility, three fingers) cannot be blocked by a website.
 
+## Lost bag (user asked on 2026-12-26)
+Safe point before it: git tag `backup-before-lost-bag`.
+- After a rescue (also "Give up the dive") the bag stays where the diver was, or at the opening of the cave. Save field `sunk`, one bag at a time.
+- Only the next dive in the same ocean can fetch it; after that dive it is gone. Dives in other oceans and the tutorial do not count. Being rescued again with it sinks everything together at the new place.
+- It is taken even when the bag is full. Orange arrow, blinking light, and a line on Home, Map and the results page.
+
 ## Not checked
 - The four oceans, the Hunter and the treasure maps were only played by test programs, not by a person or on a real iPhone.
 - Never tried on a real phone or by ear: sounds and music were only checked for errors.
